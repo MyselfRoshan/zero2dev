@@ -227,6 +227,10 @@ func Resolve(home string, d store.Data, exists func(string) bool) Plan {
 			rt, ok := runtimeByID(d.Runtimes, p.RuntimeID)
 			if rt, r.Problem = usable(rt, ok, "", exists); r.Problem == "" {
 				r.Value = filepath.Dir(rt.Binary)
+				if rt.Kind == "viteplus" {
+					// Its launcher started without Zero2Dev's VP_HOME sets itself up in %LOCALAPPDATA%.
+					r.Value, r.Problem = "", "Vite+'s launcher cannot go on the PATH: started without Zero2Dev's data folder it would set itself up in your user profile. Zero2Dev runs it for your services."
+				}
 			}
 		case model.EnvCustom:
 			r.Value = p.Dir

@@ -96,13 +96,12 @@ func vitePlusSetupEnv(home string) []string {
 	if root == "" {
 		root = "C:\\Windows"
 	}
-	return []string{
-		"VP_HOME=" + kinds.VitePlusHome(home),
+	return append(kinds.VitePlusEnv(home),
 		"VP_SELF_SETUP_NO_MODIFY_PATH=1",
 		"CI=true",
 		// system folders only: a vp found on the PATH would be taken for a previous install
-		"PATH=" + filepath.Join(root, "System32") + ";" + root,
-	}
+		"PATH="+filepath.Join(root, "System32")+";"+root,
+	)
 }
 
 // ExeRunner runs program with args and env in dir (hidden, its process tree ended when ctx ends)

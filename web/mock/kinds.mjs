@@ -158,10 +158,18 @@ export function preview(svc, { home, runtimes }) {
     // Vite+: the project's own vp command. The mock reads no files: a folder name steers the two
     // answers (no-vp: not installed yet; pinned: the folder pins Node 22.18.0).
     if (svc.kind === "node" && eff.run === "vp" && !svc.command) {
+      // every vp run keeps Vite+'s and the package manager's files in the data folder (VitePlusEnv)
+      env.push(
+        `VP_HOME=${home}\\vite-plus`,
+        "VP_NO_UPDATE_CHECK=1",
+        `npm_config_store_dir=${home}\\node\\pnpm-store`,
+        `npm_config_cache_dir=${home}\\node\\pnpm-cache`,
+        `npm_config_state_dir=${home}\\node\\pnpm-state`,
+        `npm_config_cache=${home}\\node\\npm-cache`,
+      );
       if (eff.nodeFrom === "viteplus") {
         // Vite+'s own program, with its data folder as VP_HOME (the daemon: <data>\vite-plus).
         program = `${home}\\vite-plus\\bin\\vp.exe`;
-        env.push(`VP_HOME=${home}\\vite-plus`);
         if (!runtimes.some((r) => r.kind === "viteplus"))
           warnings.push("Vite+ is not installed: install it on the Runtimes page (the Vite+ card)");
       } else {
