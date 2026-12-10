@@ -170,3 +170,43 @@ func names(fs []File) []string {
 	}
 	return out
 }
+
+// A terminal gets vp, vpr and vpx from the shims folder: each runs the program Vite+ made in its data
+// folder with VP_HOME and the package manager folders, and nothing of Vite+'s bin folder (node, npm,
+// pnpm shims) reaches the PATH.
+func TestFilesGiveVpWithItsEnvironment(t *testing.T) {
+	home := filepath.Join("z", "data")
+	bin := filepath.Join(home, "vite-plus", "bin")
+	d := store.Data{Runtimes: []model.Runtime{{Kind: "viteplus", Binary: filepath.Join(home, "bin", "viteplus-1.7.0", "vp.exe"), Default: true}}}
+	present := map[string]bool{filepath.Join(bin, "vp.exe"): true, filepath.Join(bin, "vpr.exe"): true} // no vpx yet
+	got := byName(FilesAt(home, d, func(p string) bool { return present[p] }, nil))
+	vp, ok := got["vp.cmd"]
+	if !ok {
+		t.Fatalf("no vp.cmd in %v", got)
+	}
+	for _, want := range []string{
+		filepath.Join(bin, "vp.exe"),
+		"VP_HOME=" + filepath.Join(home, "vite-plus"),
+		"npm_config_store_dir=" + filepath.Join(home, "node", "pnpm-store"),
+	} {
+		if !strings.Contains(vp, want) {
+			t.Errorf("vp.cmd lacks %q:\n%s", want, vp)
+		}
+	}
+	if _, ok := got["vpr.cmd"]; !ok {
+		t.Error("vpr.cmd")
+	}
+	if _, ok := got["vpx.cmd"]; ok {
+		t.Error("vpx.cmd is only made when the program exists")
+	}
+	for _, name := range []string{"node.cmd", "npm.cmd", "pnpm.cmd"} {
+		if _, ok := got[name]; ok {
+			t.Errorf("%s must not come from Vite+", name)
+		}
+	}
+	// no Vite+ runtime, no shim (a leftover folder is not enough)
+	d.Runtimes = nil
+	if _, ok := byName(FilesAt(home, d, func(p string) bool { return present[p] }, nil))["vp.cmd"]; ok {
+		t.Error("vp.cmd without the Vite+ runtime")
+	}
+}
