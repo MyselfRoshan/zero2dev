@@ -158,10 +158,18 @@ export function preview(svc, { home, runtimes }) {
     // Vite+: the project's own vp command. The mock reads no files: a folder name steers the two
     // answers (no-vp: not installed yet; pinned: the folder pins Node 22.18.0).
     if (svc.kind === "node" && eff.run === "vp" && !svc.command) {
+      // every vp run keeps Vite+'s and the package manager's files in the data folder (VitePlusEnv)
+      env.push(
+        `VP_HOME=${home}\\vite-plus`,
+        "VP_NO_UPDATE_CHECK=1",
+        `npm_config_store_dir=${home}\\node\\pnpm-store`,
+        `npm_config_cache_dir=${home}\\node\\pnpm-cache`,
+        `npm_config_state_dir=${home}\\node\\pnpm-state`,
+        `npm_config_cache=${home}\\node\\npm-cache`,
+      );
       if (eff.nodeFrom === "viteplus") {
         // Vite+'s own program, with its data folder as VP_HOME (the daemon: <data>\vite-plus).
         program = `${home}\\vite-plus\\bin\\vp.exe`;
-        env.push(`VP_HOME=${home}\\vite-plus`);
         if (!runtimes.some((r) => r.kind === "viteplus"))
           warnings.push("Vite+ is not installed: install it on the Runtimes page (the Vite+ card)");
       } else {
@@ -175,6 +183,29 @@ export function preview(svc, { home, runtimes }) {
       args.push(...svc.args.map(plain));
     }
     if (svc.kind === "php") files.push(`${dataDir}\\php.ini`);
+  }
+  // A Python service runs in a virtual environment of its own, made before the first start.
+  if (svc.kind === "python" && !svc.customArgs && !svc.command) {
+    const venv = `${home}\\python\\venvs\\${svc.id}`;
+    program = `${venv}\\Scripts\\python.exe`;
+    env.push(`VIRTUAL_ENV=${venv}`);
+  }
+  // A Rust service builds into a target folder of its own; RUSTUP_HOME and CARGO_HOME are the runtime's.
+  if (svc.kind === "rust") {
+    const m = /^(.*)\\cargo\\bin\\cargo\.exe$/i.exec(program);
+    if (m) env.push(`RUSTUP_HOME=${m[1]}\\rustup`, `CARGO_HOME=${m[1]}\\cargo`);
+    env.push(`CARGO_TARGET_DIR=${home}\\rust\\target\\${svc.id}`);
+  }
+  if (svc.kind === "node" && rt && !svc.command && /pinned/i.test(svc.cwd ?? "")) {
+    const alt = runtimes.find((r) => r.kind === "node" && r.id !== rt.id && r.version.startsWith("22."));
+    warnings.push(
+      rt.version.startsWith("22.")
+        ? ""
+        : `This folder pins Node 22.18.0 (.node-version) but the Node of this service is ${rt.version}: ` +
+            (alt
+              ? `Node ${alt.version} is installed, select it as this service's runtime`
+              : "install a matching Node on the Runtimes page and select it as this service's runtime"),
+    );
   }
   // A Python service runs in a virtual environment of its own, made before the first start.
   if (svc.kind === "python" && !svc.customArgs && !svc.command) {

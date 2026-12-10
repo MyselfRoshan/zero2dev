@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"zero2dev/internal/kinds"
 	"zero2dev/internal/model"
 	"zero2dev/internal/store"
 )
@@ -43,6 +44,33 @@ var shimmed = map[string][]string{
 	"mariadb":  {"mariadb", "mysql", "mariadb-dump"},
 	"postgres": {"psql", "pg_dump", "pg_restore"},
 	"redis":    {"redis-cli"},
+}
+
+// vitePlusShims gives a terminal the commands vp, vpr and vpx of the Vite+ runtime, each running
+// the program Vite+ made in <home>\vite-plus\bin with VP_HOME and the package manager folders set
+// (kinds.VitePlusEnv), so nothing goes to the user profile. That folder itself must never be on
+// the PATH: next to vp it holds shims for node, npm, pnpm, yarn and bun that would replace the
+// user's own. Only when the Vite+ runtime is installed and its setup has made the programs.
+func vitePlusShims(home string, d store.Data, exists func(string) bool, seen map[string]bool) []File {
+	if _, ok := defaultOf(d, "viteplus"); !ok {
+		return nil
+	}
+	env := map[string]string{}
+	for _, kv := range kinds.VitePlusEnv(home) {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			env[k] = v
+		}
+	}
+	var out []File
+	for _, cmd := range []string{"vp", "vpr", "vpx"} {
+		target := filepath.Join(kinds.VitePlusHome(home), "bin", cmd+".exe")
+		if seen[cmd] || !exists(target) {
+			continue
+		}
+		seen[cmd] = true
+		out = append(out, File{Name: cmd + ".cmd", Content: ShimCmd(target, env)})
+	}
+	return out
 }
 
 // toolDirs are the folders a runtime's other commands are looked for in, in order: next to the
@@ -191,6 +219,7 @@ func FilesAt(home string, d store.Data, exists func(path string) bool, readDir f
 		}
 	}
 	if home != "" {
+		out = append(out, vitePlusShims(home, d, exists, seen)...)
 		// Zero2Dev's own tools folder first, then Go's default one (tools installed before
 		// Zero2Dev, or by a service that keeps Go's downloads in the user profile).
 		var toolDirs []string

@@ -62,6 +62,10 @@
 - Choosing a folder with a Vite+ project (a `vite-plus` dependency, a `vite.config` that imports it, or a script that runs `vp`) sets the type Node, the run mode Vite+ and the command `dev`.
 - New setting **Node from**: the service page and the form say in words which Node a service uses. **Zero2Dev's Node** is the default. **Vite+'s Node** runs the service through the Vite+ program installed on the Runtimes page, which picks the Node the project pins and downloads it into the data folder.
 - **Vite+ on the Runtimes page.** Install gives you the Vite+ command line in `data\vite-plus`: Zero2Dev downloads Vite+'s launcher (checked with its published SHA-256) and runs it once with its data folder inside yours, so it fetches its own Node and pnpm there (about 270 MB, a few minutes). Vite+'s own setup normally edits your PATH and removes an older Vite+ it finds, so Zero2Dev starts it with those switched off and with nothing on its PATH but the Windows folders: your PATH, your shell profiles and a Vite+ you already have are left alone. Removing the runtime keeps `data\vite-plus` until you delete the folder.
+- **Vite+ keeps its files in the data folder.** Every run of Vite+ (the install, a service in run mode Vite+, its tasks) gets `VP_HOME` and the pnpm and npm folders Node services already use, so nothing is written to `%LOCALAPPDATA%` any more: before, the package store of the pnpm that Vite+ runs (about 135 MB) went to `%LOCALAPPDATA%\pnpm\store`, and a project's own `vp` made `%LOCALAPPDATA%\vite-plus`. Vite+ no longer checks for or offers upgrades by itself there.
+- **A moved or copied Zero2Dev folder works again.** Vite+ writes absolute paths (its `current` link and its shims); at every start Zero2Dev notices paths of another place and repairs them (`vp env setup --refresh`).
+- **`vp` in your terminal comes from the shims folder.** Turn on the Zero2Dev shims folder on the Environment page and `vp`, `vpr` and `vpx` work in a new terminal, each started with Zero2Dev's Vite+ data folder and package folders (nothing goes to your user profile). `node`, `npm` and `pnpm` stay yours.
+- **The Environment page refuses the Vite+ launcher folder.** Its `bin` and `fallback-bin` shims for `node`, `npm` and `pnpm` would replace yours on a PATH, and the launcher started without Zero2Dev's data folder sets itself up in your user profile.
 - A Node service whose folder pins a Node version (`.node-version`, `devEngines.runtime`, `engines.node` or `.nvmrc`; exact versions, `22.x`, `>=22`, `^22.18.0 || ^24.11.0`) that its Node runtime does not satisfy gets one warning line in the command preview and in the start log, naming an installed Node that does.
 
 ### CPU and memory per service
@@ -114,6 +118,10 @@
 ### Editors
 
 - **VS Code and VSCodium keep your settings however you start them.** Before, only **Open** in Zero2Dev used `data\code` / `data\codium`; double-clicking `Code.exe` in `bin` started without your extensions and settings. Each installed version now has a `data` link next to its exe that points there, which is VS Code's own portable mode. Zero2Dev makes it on install and repairs it at every start (for example after the folder moved). Removing a version deletes the link, never the settings.
+
+### Go tools
+
+- **Go tools on PATH.** Programs that `go install` builds (`air`, `dlv`, `gopls`) go to `data\go\path\bin`. Go services (with "Keep Go's downloads and build cache in the data folder" on, the default), custom services and **Open terminal** get that folder on `PATH` and `GOPATH` set to `data\go\path`, next to `GOROOT`. With the setting off Go keeps its own default (`%USERPROFILE%\go`) and its `bin` folder is on `PATH` instead. The `go` and `gofmt` shims set `GOPATH` too, every tool in the folder gets a shim of its own, and the activate scripts put the folder on `PATH`.
 
 ### Go tools
 
