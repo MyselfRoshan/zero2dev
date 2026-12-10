@@ -123,6 +123,10 @@
 
 - **Go tools on PATH.** Programs that `go install` builds (`air`, `dlv`, `gopls`) go to `data\go\path\bin`. Go services (with "Keep Go's downloads and build cache in the data folder" on, the default), custom services and **Open terminal** get that folder on `PATH` and `GOPATH` set to `data\go\path`, next to `GOROOT`. With the setting off Go keeps its own default (`%USERPROFILE%\go`) and its `bin` folder is on `PATH` instead. The `go` and `gofmt` shims set `GOPATH` too, every tool in the folder gets a shim of its own, and the activate scripts put the folder on `PATH`.
 
+### Go tools
+
+- **Go tools on PATH.** Programs that `go install` builds (`air`, `dlv`, `gopls`) go to `data\go\path\bin`. Go services (with "Keep Go's downloads and build cache in the data folder" on, the default), custom services and **Open terminal** get that folder on `PATH` and `GOPATH` set to `data\go\path`, next to `GOROOT`. With the setting off Go keeps its own default (`%USERPROFILE%\go`) and its `bin` folder is on `PATH` instead. The `go` and `gofmt` shims set `GOPATH` too, every tool in the folder gets a shim of its own, and the activate scripts put the folder on `PATH`.
+
 ### Import from this PC
 
 - **A calmer Import from this PC page.** Two columns: the programs on the left, the plan of the open one in a side panel (under its row on a narrow screen). Programs and History are tabs. A summary shows what was found, what can come in, what is in and what the backups take. Blocked programs say why in plain words instead of an amber badge, and Copy / Move are two cards that explain themselves.
