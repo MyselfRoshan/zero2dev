@@ -125,6 +125,15 @@ func run() error {
 	inst := installer.New(cfg.Home, st, rt, hub)
 	inst.Bin = cfg.BinDir
 	inst.Version = version
+	// A Vite+ data folder that was moved or copied (another drive, another PC) holds paths of the old place;
+	// this makes it work again (a no-op when nothing is wrong).
+	go func() {
+		if fixed, err := inst.RepairVitePlus(context.Background()); err != nil {
+			say("Vite+: %v", err)
+		} else if fixed {
+			say("Vite+: its data folder was repaired for its new place")
+		}
+	}()
 	// A new caddy (or, when nginx serves the sites, nginx) runtime gets its
 	// site server service automatically.
 	// Every runtime change also refreshes the shims folder and the items of the Environment

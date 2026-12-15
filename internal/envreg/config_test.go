@@ -360,3 +360,20 @@ func TestFolderCommandsSayWhatEachFolderGives(t *testing.T) {
 		t.Errorf("missing = %s", c)
 	}
 }
+
+// Vite+'s launcher started from a terminal without Zero2Dev's VP_HOME sets itself up (and edits the
+// PATH) in the user's profile, so its folder is never put on the PATH, even when an item asks for it.
+func TestResolveNeverPutsViteplusLauncherOnPath(t *testing.T) {
+	home := t.TempDir()
+	vp := mkRuntime(t, home, "rt_vp", "viteplus", "viteplus-1.7.0/vp.exe", true)
+	d := store.Data{Runtimes: []model.Runtime{vp}, Env: model.EnvConfig{
+		Path: []model.EnvPath{{ID: "envp_vp", Source: model.EnvRuntime, RuntimeID: "rt_vp", Enabled: true}},
+	}}
+	plan := Resolve(home, d, fileExists)
+	if len(plan.Desired.Dirs) != 0 {
+		t.Fatalf("the launcher folder must not be wanted on the PATH: %v", plan.Desired.Dirs)
+	}
+	if r := plan.Path["envp_vp"]; r.Value != "" || !strings.Contains(r.Problem, "launcher") {
+		t.Fatalf("the item says why: %+v", r)
+	}
+}

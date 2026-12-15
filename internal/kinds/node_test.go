@@ -114,3 +114,29 @@ func TestNodeFromViteplusRunsTheGlobalVp(t *testing.T) {
 		t.Errorf("default must stay the project's own vp: %q %q", pl.Program, pl.NotFound)
 	}
 }
+
+// A project's own vp started without VP_HOME makes the Vite+ folders in %LOCALAPPDATA%: every vp run
+// gets the data folder and the package manager's folders (checked: pnpm wrote its store there).
+func TestVitePlusRunsKeepTheirFilesInTheDataFolder(t *testing.T) {
+	c := Ctx{Home: filepath.Join("D:", "z", "data"), Cwd: filepath.Join("D:", "work", "app"), Port: "5173", Windows: true}
+	for _, from := range []string{"zero2dev", "viteplus"} {
+		pl := Build("node", map[string]string{"run": "vp", "vpCommand": "dev", "nodeFrom": from}, nil, c)
+		for _, want := range VitePlusEnv(c.Home) {
+			if !slices.Contains(pl.Env, want) {
+				t.Errorf("nodeFrom=%s: %s missing from %v", from, want, pl.Env)
+			}
+		}
+	}
+	env := VitePlusEnv(c.Home)
+	for _, kv := range []string{
+		"VP_HOME=" + filepath.Join(c.Home, "vite-plus"),
+		"npm_config_store_dir=" + filepath.Join(c.Home, "node", "pnpm-store"),
+		"npm_config_cache_dir=" + filepath.Join(c.Home, "node", "pnpm-cache"),
+		"npm_config_state_dir=" + filepath.Join(c.Home, "node", "pnpm-state"),
+		"VP_NO_UPDATE_CHECK=1",
+	} {
+		if !slices.Contains(env, kv) {
+			t.Errorf("%s missing", kv)
+		}
+	}
+}

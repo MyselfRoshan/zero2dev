@@ -82,11 +82,37 @@ func nodeVitePlus(pl *Plan, eff map[string]string, c Ctx) {
 		// .nvmrc), installing it there when needed, and runs the project's vp on it.
 		pl.Program = VitePlusProgram(c.Home, c.Windows)
 		pl.NotFound = NoVitePlusRuntimeMessage
-		pl.Env = append(pl.Env, "VP_HOME="+VitePlusHome(c.Home))
+		pl.Env = append(pl.Env, VitePlusEnv(c.Home)...)
 		return
 	}
 	pl.Program = VitePlusShim(c.Cwd, c.Windows)
 	pl.NotFound = NoVitePlusMessage
+	if c.Home != "" {
+		// The project's own vp, started without VP_HOME, makes its package manager and Node
+		// folders in %LOCALAPPDATA%ite-plus (checked: it asks Windows for that folder, so even a
+		// changed LOCALAPPDATA does not move it).
+		pl.Env = append(pl.Env, VitePlusEnv(c.Home)...)
+	}
+}
+
+// VitePlusEnv is what every run of Vite+ (the global program, a project's own vp, the install)
+// gets so that its files stay in the Zero2Dev data folder:
+//   - VP_HOME: Vite+'s own data (the package manager and Node it downloads, caches, shims);
+//   - VP_NO_UPDATE_CHECK: Vite+ does not look for a newer version by itself (the version on the
+//     Runtimes page stays the one that is installed);
+//   - the package manager's folders, the same ones Node services use (the "portable" rule of the
+//     node profile): without them pnpm, which Vite+ runs, writes its package store (about 135 MB
+//     for Vite+ alone) to %LOCALAPPDATA%pnpmstore, and its metadata cache and state next to it.
+func VitePlusEnv(home string) []string {
+	node := filepath.Join(home, "node")
+	return []string{
+		"VP_HOME=" + VitePlusHome(home),
+		"VP_NO_UPDATE_CHECK=1",
+		"npm_config_store_dir=" + filepath.Join(node, "pnpm-store"),
+		"npm_config_cache_dir=" + filepath.Join(node, "pnpm-cache"),
+		"npm_config_state_dir=" + filepath.Join(node, "pnpm-state"),
+		"npm_config_cache=" + filepath.Join(node, "npm-cache"),
+	}
 }
 
 // VitePlusHome is Vite+'s data folder (VP_HOME): <data>\vite-plus. The launcher the installer
