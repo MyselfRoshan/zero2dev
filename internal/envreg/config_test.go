@@ -377,3 +377,36 @@ func TestResolveNeverPutsViteplusLauncherOnPath(t *testing.T) {
 		t.Fatalf("the item says why: %+v", r)
 	}
 }
+
+// Vite+'s own bin and fallback-bin folders hold shims that run without Zero2Dev's environment, so a
+// hand-added item for either is not applied, whatever spelling it has.
+func TestResolveRefusesViteplusOwnFoldersAsCustomPathItems(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "vite-plus", "bin")
+	d := store.Data{Env: model.EnvConfig{Path: []model.EnvPath{
+		{ID: "envp_a", Source: model.EnvCustom, Dir: bin, Enabled: true},
+		{ID: "envp_b", Source: model.EnvCustom, Dir: strings.ToUpper(filepath.Join(home, "vite-plus", "fallback-bin")) + `\`, Enabled: true},
+		{ID: "envp_c", Source: model.EnvCustom, Dir: `C:\tools\bin`, Enabled: true},
+	}}}
+	plan := Resolve(home, d, fileExists)
+	if len(plan.Desired.Dirs) != 1 || plan.Desired.Dirs[0] != `C:\tools\bin` {
+		t.Fatalf("only the unrelated folder may be wanted: %v", plan.Desired.Dirs)
+	}
+	for _, id := range []string{"envp_a", "envp_b"} {
+		if r := plan.Path[id]; r.Value != "" || !strings.Contains(r.Problem, "shims folder") {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+}
+
+func TestValidateNodeFrom(t *testing.T) {
+	for in, want := range map[string]string{"": "", "zero2dev": "", " ZERO2DEV ": "", "viteplus": "viteplus", "VitePlus": "viteplus"} {
+		got, err := Validate(model.EnvConfig{NodeFrom: in}, nil)
+		if err != nil || got.NodeFrom != want {
+			t.Errorf("%q -> %q, %v (want %q)", in, got.NodeFrom, err, want)
+		}
+	}
+	if _, err := Validate(model.EnvConfig{NodeFrom: "bun"}, nil); err == nil {
+		t.Error("an unknown source is refused")
+	}
+}

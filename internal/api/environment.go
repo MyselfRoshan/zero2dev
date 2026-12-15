@@ -32,9 +32,10 @@ func (s *Server) getEnvironment(w http.ResponseWriter, r *http.Request) error {
 // envInput is the whole config: it replaces the saved one. "seeded" is accepted and
 // ignored because the UI echoes the config it read.
 type envInput struct {
-	Seeded bool            `json:"seeded"`
-	Path   []model.EnvPath `json:"path"`
-	Vars   []model.EnvVar  `json:"vars"`
+	Seeded   bool            `json:"seeded"`
+	Path     []model.EnvPath `json:"path"`
+	Vars     []model.EnvVar  `json:"vars"`
+	NodeFrom string          `json:"nodeFrom"`
 }
 
 // putEnvironment saves the config and applies it to the user environment. The apply is
@@ -47,7 +48,7 @@ func (s *Server) putEnvironment(w http.ResponseWriter, r *http.Request) error {
 	}
 	var view environmentView
 	err := s.Store.Update(func(d *store.Data) error {
-		cfg, err := envreg.Validate(model.EnvConfig{Path: in.Path, Vars: in.Vars}, d.Runtimes)
+		cfg, err := envreg.Validate(model.EnvConfig{Path: in.Path, Vars: in.Vars, NodeFrom: in.NodeFrom}, d.Runtimes)
 		if err != nil {
 			return apperr.BadRequest("%v", err)
 		}

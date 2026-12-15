@@ -46,14 +46,28 @@ var shimmed = map[string][]string{
 	"redis":    {"redis-cli"},
 }
 
-// vitePlusShims gives a terminal the commands vp, vpr and vpx of the Vite+ runtime, each running
-// the program Vite+ made in <home>\vite-plus\bin with VP_HOME and the package manager folders set
-// (kinds.VitePlusEnv), so nothing goes to the user profile. That folder itself must never be on
-// the PATH: next to vp it holds shims for node, npm, pnpm, yarn and bun that would replace the
-// user's own. Only when the Vite+ runtime is installed and its setup has made the programs.
-func vitePlusShims(home string, d store.Data, exists func(string) bool, seen map[string]bool) []File {
-	if _, ok := defaultOf(d, "viteplus"); !ok {
+// vitePlusShims gives a terminal every command Vite+ made in <home>\vite-plus\bin (vp, vpr, vpx,
+// pnpm, pnpx, pn, pnx, yarn, yarnpkg, bun, bunx, node, npm, npx): a <name>.cmd for each <name>.exe that
+// has a <name>.shim next to it (Vite+'s own marker). Each runs the program with VP_HOME and the
+// package manager folders set (kinds.VitePlusEnv), so nothing goes to the user profile. Vite+'s folders
+// themselves must never be on the PATH: their shims would run without that environment (and node, npm
+// and pnpm would replace the user's own). Only when the Vite+ runtime is installed. A command that
+// `seen` already holds is left to the one that made it, which is how EnvConfig.NodeFrom decides who
+// gets node, npm and npx: FilesAt calls this before the runtimes (Vite+ first) or after them.
+func vitePlusShims(home string, d store.Data, readDir func(string) ([]os.DirEntry, error), seen map[string]bool) []File {
+	if _, ok := defaultOf(d, "viteplus"); !ok || readDir == nil {
 		return nil
+	}
+	bin := filepath.Join(kinds.VitePlusHome(home), "bin")
+	entries, err := readDir(bin)
+	if err != nil {
+		return nil
+	}
+	shims := map[string]bool{}
+	for _, e := range entries {
+		if n := e.Name(); !e.IsDir() && strings.EqualFold(filepath.Ext(n), ".shim") {
+			shims[strings.ToLower(strings.TrimSuffix(n, filepath.Ext(n)))] = true
+		}
 	}
 	env := map[string]string{}
 	for _, kv := range kinds.VitePlusEnv(home) {
@@ -62,13 +76,17 @@ func vitePlusShims(home string, d store.Data, exists func(string) bool, seen map
 		}
 	}
 	var out []File
-	for _, cmd := range []string{"vp", "vpr", "vpx"} {
-		target := filepath.Join(kinds.VitePlusHome(home), "bin", cmd+".exe")
-		if seen[cmd] || !exists(target) {
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(n), ".exe") {
+			continue
+		}
+		cmd := strings.ToLower(strings.TrimSuffix(n, filepath.Ext(n)))
+		if cmd == "" || !shims[cmd] || seen[cmd] {
 			continue
 		}
 		seen[cmd] = true
-		out = append(out, File{Name: cmd + ".cmd", Content: ShimCmd(target, env)})
+		out = append(out, File{Name: cmd + ".cmd", Content: ShimCmd(filepath.Join(bin, n), env)})
 	}
 	return out
 }
@@ -146,6 +164,9 @@ func FilesAt(home string, d store.Data, exists func(path string) bool, readDir f
 	var dirs []string
 	activateEnv := map[string]string{}
 	goSeen := false
+	if home != "" && d.Env.NodeFrom == model.NodeFromVitePlus {
+		out = append(out, vitePlusShims(home, d, readDir, seen)...) // the user chose Vite+'s node, npm and npx
+	}
 	for _, kind := range kindOrder {
 		rt, ok := defaultOf(d, kind)
 		if !ok {
@@ -219,7 +240,7 @@ func FilesAt(home string, d store.Data, exists func(path string) bool, readDir f
 		}
 	}
 	if home != "" {
-		out = append(out, vitePlusShims(home, d, exists, seen)...)
+		out = append(out, vitePlusShims(home, d, readDir, seen)...) // after the runtimes: node, npm and npx are Zero2Dev's unless it has no Node
 		// Zero2Dev's own tools folder first, then Go's default one (tools installed before
 		// Zero2Dev, or by a service that keeps Go's downloads in the user profile).
 		var toolDirs []string
