@@ -100,7 +100,7 @@ func TestProjectAndSettingsJSON(t *testing.T) {
 		t.Fatal("the single PATH switch is gone, items are chosen one by one: " + string(b))
 	}
 	b, _ = json.Marshal(EnvConfig{Path: []EnvPath{{ID: "envp_1", Source: EnvCustom, Dir: `C:\t`, Enabled: true}}, Vars: []EnvVar{}})
-	if string(b) != `{"seeded":false,"path":[{"id":"envp_1","source":"custom","dir":"C:\\t","enabled":true}],"vars":[]}` {
+	if string(b) != `{"seeded":false,"path":[{"id":"envp_1","source":"custom","dir":"C:\\t","enabled":true}],"vars":[],"nodeFrom":""}` {
 		t.Fatal(string(b))
 	}
 }

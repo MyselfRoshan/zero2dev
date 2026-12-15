@@ -51,6 +51,7 @@ const state = {
   // put on the user PATH, the variables it set, and the variables the user has of their own.
   env: {
     seeded: true,
+    nodeFrom: "",
     path: [{ id: "envp_shims", source: "shims", enabled: false }],
     vars: [
       { id: "envv_java_home", name: "JAVA_HOME", source: "default", kind: "java", enabled: false },
@@ -515,6 +516,10 @@ function envView() {
 function envApply(body) {
   const bad = (message) => ({ status: 400, code: "bad_request", message });
   if (!body || !Array.isArray(body.path) || !Array.isArray(body.vars)) return bad("path and vars are required");
+  const nodeFrom = String(body.nodeFrom ?? "")
+    .toLowerCase()
+    .trim();
+  if (!["", "zero2dev", "viteplus"].includes(nodeFrom)) return bad('nodeFrom must be "zero2dev" or "viteplus"');
   const ids = new Set();
   const mk = (id, prefix) => {
     id = id || `${prefix}_${randomBytes(4).toString("hex")}`;
@@ -577,7 +582,7 @@ function envApply(body) {
     } else return bad(`variable ${item.name}: the source must be default, runtime or custom`);
     vars.push(item);
   }
-  state.env = { seeded: true, path, vars };
+  state.env = { seeded: true, nodeFrom: nodeFrom === "zero2dev" ? "" : nodeFrom, path, vars };
 
   // Apply to the fake user environment: what is on is added, what Zero2Dev added and is no longer wanted leaves.
   const u = state.userEnv;

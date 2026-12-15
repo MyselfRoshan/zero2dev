@@ -153,4 +153,32 @@ export default async function steps({ page, BASE, step, apiCall, assert, pickTyp
       await apiCall("DELETE", `/api/services/${svc.id}`);
     },
   );
+
+  await step("vite+: the Environment page chooses where node, npm and npx in a terminal come from", async () => {
+    await page.goto(BASE + "/#/environment");
+    const sel = page.getByLabel("node, npm and npx in a terminal come from");
+    await sel.waitFor();
+    assert.equal(await sel.inputValue(), "zero2dev", "Zero2Dev's Node is the default");
+    await sel.selectOption("viteplus");
+    await page
+      .getByTestId("env-changes")
+      .getByText(/node, npm and npx in a terminal will come from Vite\+/)
+      .waitFor();
+    await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
+    await page.getByTestId("env-result").waitFor();
+    assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "viteplus");
+    await page.reload();
+    assert.equal(
+      await page.getByLabel("node, npm and npx in a terminal come from").inputValue(),
+      "viteplus",
+      "it stays",
+    );
+    // back to the default (and the API refuses another value)
+    await page.getByLabel("node, npm and npx in a terminal come from").selectOption("zero2dev");
+    await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
+    await page.getByTestId("env-result").waitFor();
+    assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "");
+    const bad = await apiCall("PUT", "/api/environment", { path: [], vars: [], nodeFrom: "bun" });
+    assert.match(bad.error?.message ?? "", /nodeFrom/);
+  });
 }

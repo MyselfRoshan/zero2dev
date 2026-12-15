@@ -78,6 +78,17 @@ describe("config helpers", () => {
     expect(a.path[0].enabled).toBe(false);
     expect(sameConfig(a, b)).toBe(false);
   });
+  it("keeps and compares where node, npm and npx come from", () => {
+    const a = cfg();
+    const b = cloneConfig(a);
+    expect(b.nodeFrom).toBe("");
+    b.nodeFrom = "viteplus";
+    expect(sameConfig(a, b)).toBe(false);
+    b.nodeFrom = "zero2dev"; // the default under its other name
+    expect(sameConfig(a, b)).toBe(true);
+    const c = cloneConfig({ ...a, nodeFrom: "viteplus" });
+    expect(c.nodeFrom).toBe("viteplus");
+  });
   it("turns one part on or off and leaves the other alone", () => {
     const on = setAllEnabled(cfg(), "path", true);
     expect(on.path[0].enabled).toBe(true);

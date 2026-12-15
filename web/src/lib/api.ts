@@ -231,7 +231,8 @@ export const api = {
   /** The folders and variables the user chose for the Windows user environment, and what is there now. */
   getEnvironment: () => request<Environment>("GET", "/api/environment"),
   /** Saves the whole config and applies it (409 with the reason when Windows refuses). */
-  putEnvironment: (c: EnvConfig) => request<Environment>("PUT", "/api/environment", { path: c.path, vars: c.vars }),
+  putEnvironment: (c: EnvConfig) =>
+    request<Environment>("PUT", "/api/environment", { path: c.path, vars: c.vars, nodeFrom: c.nodeFrom ?? "" }),
   serviceCommand: (id: string) => request<CommandPreview>("GET", `/api/services/${enc(id)}/command`),
   previewService: (b: ServiceInput & { id?: string }) => request<CommandPreview>("POST", "/api/services/preview", b),
   kinds: () => request<KindProfile[]>("GET", "/api/kinds"),
