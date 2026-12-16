@@ -373,3 +373,30 @@ func TestOldServiceInputStillAccepted(t *testing.T) {
 	}
 	e.errCode("POST", "/api/services", svcBody("x", t.TempDir(), map[string]any{"restarts": 3}), 400) // supervisor-filled, not input
 }
+
+// Where node, npm and npx come from in a terminal is part of the Environment config: it is saved,
+// returned, and only the two known values are accepted.
+func TestEnvironmentNodeFromRoundTrip(t *testing.T) {
+	e := newEnv(t)
+	var v struct{ Config model.EnvConfig }
+	put := func(nodeFrom string, want int) {
+		t.Helper()
+		body := map[string]any{"path": []model.EnvPath{}, "vars": []model.EnvVar{}, "nodeFrom": nodeFrom}
+		if resp := e.do("PUT", "/api/environment", body, &v); resp.StatusCode != want {
+			t.Fatalf("nodeFrom %q: status %d, want %d", nodeFrom, resp.StatusCode, want)
+		}
+	}
+	put("viteplus", 200)
+	if v.Config.NodeFrom != "viteplus" {
+		t.Fatalf("saved %+v", v.Config)
+	}
+	e.do("GET", "/api/environment", nil, &v)
+	if v.Config.NodeFrom != "viteplus" {
+		t.Fatalf("GET returns %+v", v.Config)
+	}
+	put("zero2dev", 200)
+	if v.Config.NodeFrom != "" {
+		t.Fatalf("the default is stored as empty: %+v", v.Config)
+	}
+	put("bun", 400)
+}

@@ -364,7 +364,17 @@ type EnvConfig struct {
 	Seeded bool      `json:"seeded"`
 	Path   []EnvPath `json:"path"`
 	Vars   []EnvVar  `json:"vars"`
+	// NodeFrom says where node, npm and npx come from in a terminal that uses the shims folder
+	// while the Vite+ runtime is installed: "" or "zero2dev" (the default Node runtime) or "viteplus"
+	// (the Node Vite+ manages, picked per project). The other Vite+ commands are always its own.
+	NodeFrom string `json:"nodeFrom"`
 }
+
+// Values of EnvConfig.NodeFrom.
+const (
+	NodeFromZero2Dev = "zero2dev"
+	NodeFromVitePlus = "viteplus"
+)
 
 // Sources of an EnvPath and an EnvVar.
 const (

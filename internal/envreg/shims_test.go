@@ -1,6 +1,7 @@
 package envreg
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -171,42 +172,101 @@ func names(fs []File) []string {
 	return out
 }
 
-// A terminal gets vp, vpr and vpx from the shims folder: each runs the program Vite+ made in its data
-// folder with VP_HOME and the package manager folders, and nothing of Vite+'s bin folder (node, npm,
-// pnpm shims) reaches the PATH.
-func TestFilesGiveVpWithItsEnvironment(t *testing.T) {
-	home := filepath.Join("z", "data")
-	bin := filepath.Join(home, "vite-plus", "bin")
-	d := store.Data{Runtimes: []model.Runtime{{Kind: "viteplus", Binary: filepath.Join(home, "bin", "viteplus-1.7.0", "vp.exe"), Default: true}}}
-	present := map[string]bool{filepath.Join(bin, "vp.exe"): true, filepath.Join(bin, "vpr.exe"): true} // no vpx yet
-	got := byName(FilesAt(home, d, func(p string) bool { return present[p] }, nil))
-	vp, ok := got["vp.cmd"]
-	if !ok {
-		t.Fatalf("no vp.cmd in %v", got)
+// vitePlusHome makes a Vite+ data folder like the one Vite+ sets up: shims (an .exe with a .shim) in
+// bin, plus a vp-use.cmd and an .exe without a .shim that are not shims.
+func vitePlusHome(t *testing.T) (home, bin string) {
+	t.Helper()
+	home = t.TempDir()
+	bin = filepath.Join(home, "vite-plus", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{
-		filepath.Join(bin, "vp.exe"),
-		"VP_HOME=" + filepath.Join(home, "vite-plus"),
-		"npm_config_store_dir=" + filepath.Join(home, "node", "pnpm-store"),
-	} {
-		if !strings.Contains(vp, want) {
-			t.Errorf("vp.cmd lacks %q:\n%s", want, vp)
+	for _, name := range []string{"vp", "vpr", "vpx", "node", "npm", "npx", "pnpm", "pnpx", "pn", "pnx", "yarn", "yarnpkg", "bun", "bunx"} {
+		for _, ext := range []string{".exe", ".shim"} {
+			if err := os.WriteFile(filepath.Join(bin, name+ext), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	if _, ok := got["vpr.cmd"]; !ok {
-		t.Error("vpr.cmd")
+	for _, name := range []string{"vp-use.cmd", "stray.exe"} { // not Vite+ shims
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, ok := got["vpx.cmd"]; ok {
-		t.Error("vpx.cmd is only made when the program exists")
+	return home, bin
+}
+
+func shimsOf(t *testing.T, home string, d store.Data) map[string]string {
+	t.Helper()
+	return byName(FilesAt(home, d, func(p string) bool { _, err := os.Stat(p); return err == nil }, os.ReadDir))
+}
+
+func vpData(home, nodeFrom string, withZero2DevNode bool) store.Data {
+	d := store.Data{Runtimes: []model.Runtime{{Kind: "viteplus", Binary: filepath.Join(home, "bin", "viteplus-1.7.0", "vp.exe"), Default: true}}}
+	if withZero2DevNode {
+		d.Runtimes = append(d.Runtimes, model.Runtime{Kind: "node", Binary: filepath.Join(home, "bin", "node-26", "node.exe"), Default: true})
 	}
-	for _, name := range []string{"node.cmd", "npm.cmd", "pnpm.cmd"} {
+	d.Env.NodeFrom = nodeFrom
+	return d
+}
+
+// Every command Vite+ made in its bin folder reaches a terminal from the shims folder, run with
+// VP_HOME and the package manager folders; what is not a Vite+ shim is not shimmed.
+func TestFilesGiveEveryViteplusCommandWithItsEnvironment(t *testing.T) {
+	home, bin := vitePlusHome(t)
+	got := shimsOf(t, home, vpData(home, "", false))
+	for _, name := range []string{"vp", "vpr", "vpx", "pnpm", "pnpx", "pn", "pnx", "yarn", "yarnpkg", "bun", "bunx", "node", "npm", "npx"} {
+		c, ok := got[name+".cmd"]
+		if !ok {
+			t.Errorf("no %s.cmd", name)
+			continue
+		}
+		for _, want := range []string{
+			filepath.Join(bin, name+".exe"),
+			"VP_HOME=" + filepath.Join(home, "vite-plus"),
+			"npm_config_store_dir=" + filepath.Join(home, "node", "pnpm-store"),
+			"setlocal",
+		} {
+			if !strings.Contains(c, want) {
+				t.Errorf("%s.cmd lacks %q:\n%s", name, want, c)
+			}
+		}
+	}
+	for _, name := range []string{"vp-use.cmd", "stray.cmd"} {
 		if _, ok := got[name]; ok {
-			t.Errorf("%s must not come from Vite+", name)
+			t.Errorf("%s is not a Vite+ shim", name)
 		}
 	}
 	// no Vite+ runtime, no shim (a leftover folder is not enough)
-	d.Runtimes = nil
-	if _, ok := byName(FilesAt(home, d, func(p string) bool { return present[p] }, nil))["vp.cmd"]; ok {
+	if _, ok := shimsOf(t, home, store.Data{})["vp.cmd"]; ok {
 		t.Error("vp.cmd without the Vite+ runtime")
+	}
+}
+
+// Who gets node, npm and npx: Zero2Dev's own Node by default, Vite+'s when the user chose it, and
+// Vite+'s when Zero2Dev has none. The other Vite+ commands are Vite+'s in every case.
+func TestNodeNpmNpxFollowTheChoice(t *testing.T) {
+	home, bin := vitePlusHome(t)
+	z2dNode := filepath.Join(home, "bin", "node-26", "node.exe")
+	cases := []struct {
+		nodeFrom   string
+		withNode   bool
+		wantTarget string
+	}{
+		{"", true, z2dNode},
+		{model.NodeFromZero2Dev, true, z2dNode},
+		{model.NodeFromVitePlus, true, filepath.Join(bin, "node.exe")},
+		{"", false, filepath.Join(bin, "node.exe")}, // Vite+'s fallback role
+	}
+	for _, c := range cases {
+		got := shimsOf(t, home, vpData(home, c.nodeFrom, c.withNode))
+		if n := got["node.cmd"]; !strings.Contains(n, c.wantTarget) {
+			t.Errorf("nodeFrom=%q withNode=%v: node.cmd should run %s:\n%s", c.nodeFrom, c.withNode, c.wantTarget, n)
+		}
+		for _, name := range []string{"pnpm", "vp", "yarn"} {
+			if !strings.Contains(got[name+".cmd"], filepath.Join(bin, name+".exe")) {
+				t.Errorf("nodeFrom=%q: %s.cmd must be Vite+'s", c.nodeFrom, name)
+			}
+		}
 	}
 }

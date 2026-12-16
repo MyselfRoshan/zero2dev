@@ -187,7 +187,7 @@ func clone(d Data) Data {
 		Runtimes: append([]model.Runtime{}, d.Runtimes...),
 		Sites:    append([]model.Site{}, d.Sites...),
 		Projects: append([]model.Project{}, d.Projects...),
-		Env:      model.EnvConfig{Seeded: d.Env.Seeded, Path: append([]model.EnvPath{}, d.Env.Path...), Vars: append([]model.EnvVar{}, d.Env.Vars...)},
+		Env:      model.EnvConfig{Seeded: d.Env.Seeded, NodeFrom: d.Env.NodeFrom, Path: append([]model.EnvPath{}, d.Env.Path...), Vars: append([]model.EnvVar{}, d.Env.Vars...)},
 		Settings: d.Settings,
 	}
 }

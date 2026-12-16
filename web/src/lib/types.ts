@@ -354,6 +354,8 @@ export interface EnvVar {
 }
 export interface EnvConfig {
   seeded?: boolean;
+  /** Where node, npm and npx come from in a terminal that uses the shims folder: "" or "zero2dev" (the default Node runtime) or "viteplus". */
+  nodeFrom?: "" | "zero2dev" | "viteplus";
   path: EnvPath[];
   vars: EnvVar[];
 }

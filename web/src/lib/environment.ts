@@ -58,12 +58,18 @@ export function newItemId(prefix: "envp_" | "envv_"): string {
 }
 
 export function cloneConfig(c: EnvConfig): EnvConfig {
-  return { seeded: c.seeded, path: c.path.map((p) => ({ ...p })), vars: c.vars.map((v) => ({ ...v })) };
+  return {
+    seeded: c.seeded,
+    nodeFrom: c.nodeFrom ?? "",
+    path: c.path.map((p) => ({ ...p })),
+    vars: c.vars.map((v) => ({ ...v })),
+  };
 }
 
 /** True when two configs hold the same items in the same order. */
 export function sameConfig(a: EnvConfig, b: EnvConfig): boolean {
-  const norm = (c: EnvConfig) => JSON.stringify({ path: c.path.map(pathKey), vars: c.vars.map(varKey) });
+  const norm = (c: EnvConfig) =>
+    JSON.stringify({ node: c.nodeFrom || "zero2dev", path: c.path.map(pathKey), vars: c.vars.map(varKey) });
   return norm(a) === norm(b);
 }
 const pathKey = (p: EnvPath) => [p.id, p.source, p.runtimeId ?? "", p.dir ?? "", p.enabled];
@@ -403,6 +409,15 @@ export function changeList(draft: EnvConfig, saved: EnvConfig, report: EnvReport
   for (const v of saved.vars) {
     const now = dv.get(v.id);
     if (v.enabled && !now?.enabled && vst.get(v.id)?.owned) out.push({ kind: "unset", text: `Remove ${v.name}` });
+  }
+  if ((draft.nodeFrom || "zero2dev") !== (saved.nodeFrom || "zero2dev")) {
+    const vp = draft.nodeFrom === "viteplus";
+    out.push({
+      kind: "list",
+      text: vp
+        ? "node, npm and npx in a terminal will come from Vite+ (the shims folder is rewritten)"
+        : "node, npm and npx in a terminal will come from Zero2Dev's Node (the shims folder is rewritten)",
+    });
   }
   if (out.length === 0 && !sameConfig(draft, saved))
     out.push({ kind: "list", text: "Save the list. Nothing changes in Windows." });

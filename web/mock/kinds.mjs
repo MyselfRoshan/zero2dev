@@ -207,6 +207,29 @@ export function preview(svc, { home, runtimes }) {
               : "install a matching Node on the Runtimes page and select it as this service's runtime"),
     );
   }
+  // A Python service runs in a virtual environment of its own, made before the first start.
+  if (svc.kind === "python" && !svc.customArgs && !svc.command) {
+    const venv = `${home}\\python\\venvs\\${svc.id}`;
+    program = `${venv}\\Scripts\\python.exe`;
+    env.push(`VIRTUAL_ENV=${venv}`);
+  }
+  // A Rust service builds into a target folder of its own; RUSTUP_HOME and CARGO_HOME are the runtime's.
+  if (svc.kind === "rust") {
+    const m = /^(.*)\\cargo\\bin\\cargo\.exe$/i.exec(program);
+    if (m) env.push(`RUSTUP_HOME=${m[1]}\\rustup`, `CARGO_HOME=${m[1]}\\cargo`);
+    env.push(`CARGO_TARGET_DIR=${home}\\rust\\target\\${svc.id}`);
+  }
+  if (svc.kind === "node" && rt && !svc.command && /pinned/i.test(svc.cwd ?? "")) {
+    const alt = runtimes.find((r) => r.kind === "node" && r.id !== rt.id && r.version.startsWith("22."));
+    warnings.push(
+      rt.version.startsWith("22.")
+        ? ""
+        : `This folder pins Node 22.18.0 (.node-version) but the Node of this service is ${rt.version}: ` +
+            (alt
+              ? `Node ${alt.version} is installed, select it as this service's runtime`
+              : "install a matching Node on the Runtimes page and select it as this service's runtime"),
+    );
+  }
   for (const e of p?.env ?? []) env.push(`${e.name}=${expand(e.value)}`);
   for (const [k, v] of Object.entries(svc.env ?? {})) env.push(`${k}=${v}`);
   if (svc.port > 0) env.push(`PORT=${svc.port}`);

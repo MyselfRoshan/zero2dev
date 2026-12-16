@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"zero2dev/internal/kinds"
 	"zero2dev/internal/model"
 	"zero2dev/internal/store"
 )
@@ -64,6 +65,14 @@ func Validate(cfg model.EnvConfig, runtimes []model.Runtime) (model.EnvConfig, e
 		return cfg, fmt.Errorf("at most %d folders and %d variables", maxItems, maxItems)
 	}
 	out := model.EnvConfig{Seeded: true, Path: []model.EnvPath{}, Vars: []model.EnvVar{}}
+	switch cfg.NodeFrom = strings.ToLower(strings.TrimSpace(cfg.NodeFrom)); cfg.NodeFrom {
+	case "", model.NodeFromZero2Dev:
+		out.NodeFrom = ""
+	case model.NodeFromVitePlus:
+		out.NodeFrom = model.NodeFromVitePlus
+	default:
+		return cfg, fmt.Errorf("nodeFrom must be %q or %q", model.NodeFromZero2Dev, model.NodeFromVitePlus)
+	}
 	ids := map[string]bool{}
 	newID := func(id, prefix string) (string, error) {
 		if id == "" {
@@ -234,6 +243,12 @@ func Resolve(home string, d store.Data, exists func(string) bool) Plan {
 			}
 		case model.EnvCustom:
 			r.Value = p.Dir
+			for _, sub := range []string{"bin", "fallback-bin"} {
+				if normEntry(p.Dir) == normEntry(filepath.Join(kinds.VitePlusHome(home), sub)) {
+					// Its shims (vp, node, npm, pnpm ...) would run without Zero2Dev's environment.
+					r.Value, r.Problem = "", "Vite+'s own folder cannot go on the PATH: its shims would run without Zero2Dev's environment (the pnpm store and caches would go to your user profile). Turn on the shims folder instead: it gives the same commands, run the right way."
+				}
+			}
 		}
 		plan.Path[p.ID] = r
 		if p.Enabled && r.Value != "" && !wantDir[normEntry(r.Value)] {
