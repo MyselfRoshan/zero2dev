@@ -17,6 +17,7 @@ import (
 	"zero2dev/internal/apperr"
 	"zero2dev/internal/kinds"
 	"zero2dev/internal/model"
+	"zero2dev/internal/portcheck"
 	"zero2dev/internal/store"
 )
 
@@ -242,7 +243,11 @@ func (s *Supervisor) start(id string, auto *crashState) error {
 	}
 	if svc.Port > 0 && !portFree(svc.Port) {
 		revert()
-		return apperr.Conflict("port %d is already in use", svc.Port)
+		holder := ""
+		if h := portcheck.HeldBy(svc.Port); h != "" {
+			holder = " (" + h + ")"
+		}
+		return apperr.Conflict("port %d is already in use%s", svc.Port, holder)
 	}
 	if err := checkExtraPorts(*svc, portFree); err != nil {
 		revert()

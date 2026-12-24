@@ -1,13 +1,14 @@
 <script lang="ts">
   import { api, ApiError } from "../lib/api";
   import { app, lists, loadSites, loadStatus, toast } from "../lib/store.svelte";
-  import { siteServer } from "../lib/sites";
+  import { defaultEnding, endingChoices, siteServer, splitDomain, typedAddress } from "../lib/sites";
   import type { Site, SiteInput } from "../lib/types";
   import { SITE_TARGET_LABEL, siteTargetOf, siteTypeFor, suggestDomain, type SiteTarget } from "../lib/ux";
-  import { hasErrors, parsePort, parseSuffixes, validateSite, type SiteField } from "../lib/validate";
+  import { hasErrors, parsePort, validateSite, type SiteField } from "../lib/validate";
   import Icon from "../ui/Icon.svelte";
   import Modal from "../ui/Modal.svelte";
   import FolderInput from "../ui/FolderInput.svelte";
+  import DomainField from "../ui/DomainField.svelte";
 
   type Props = { site?: Site; onsaved: (s: Site) => void; oncancel: () => void };
   let { site, onsaved, oncancel }: Props = $props();
@@ -15,19 +16,25 @@
   // The form edits a copy; later changes to the prop are intentionally ignored.
   // svelte-ignore state_referenced_locally
   const init = site;
-  const suffixes = $derived(parseSuffixes(app.settings?.domainSuffix ?? "localhost"));
+  const def = $derived(defaultEnding(app.settings?.domainSuffix));
+  const domains = $derived(lists.sites.map((s) => s.domain));
   const withPort = $derived(lists.services.filter((s) => s.port > 0));
 
   let name = $state(init?.name ?? "");
-  let domain = $state(init?.domain ?? "");
-  // Until the user edits the domain, it follows the name ("My Shop" -> my-shop.localhost).
-  let domainTouched = $state(!!init);
+  // svelte-ignore state_referenced_locally
+  const start = init ? splitDomain(init.domain, endingChoices(defaultEnding(app.settings?.domainSuffix), lists.sites.map((s) => s.domain))) : null;
+  let host = $state(start?.host ?? "");
+  /** undefined: the default ending. */
+  let ending = $state<string | undefined>(start?.ending);
+  // Until the user edits the address, its name part follows the site's name ("My Shop" -> my-shop).
+  let hostTouched = $state(!!init);
   let target = $state<SiteTarget>(init ? siteTargetOf(init) : "service");
   let root = $state(init?.root ?? "");
   let serviceId = $state(init?.serviceId ?? "");
   let upstreamText = $state(init?.upstreamPort ? String(init.upstreamPort) : "");
   let https = $state(init?.https ?? false);
-  let enabled = $state(init?.enabled ?? true);
+  // Switched on and off from the Sites list, not here: an edit keeps what the site has.
+  const enabled = init?.enabled ?? true;
 
   let errors = $state<Partial<Record<SiteField, string>>>({});
   let formError = $state("");
@@ -40,7 +47,7 @@
   });
 
   function onName() {
-    if (!domainTouched) domain = suggestDomain(name, suffixes[0] ?? "localhost");
+    if (!hostTouched) host = splitDomain(suggestDomain(name, "localhost"), ["localhost"]).host;
   }
 
   function build(): SiteInput {
@@ -48,7 +55,7 @@
     const svc = lists.services.find((s) => s.id === serviceId);
     return {
       name: name.trim(),
-      domain: domain.trim(),
+      domain: typedAddress(host, ending ?? def, endingChoices(def, lists.sites.map((s) => s.domain))).domain,
       type: siteTypeFor(target, svc?.kind),
       root: target === "folder" ? root.trim() : "",
       serviceId: target === "service" ? serviceId : "",
@@ -60,7 +67,7 @@
 
   // Same rules as before, with messages in the words of this form.
   function check(input: SiteInput): Partial<Record<SiteField, string>> {
-    const e = validateSite(input, suffixes);
+    const e = validateSite(input);
     if (target === "service" && !input.serviceId) e.serviceId = "Choose the service this domain opens.";
     if (target === "port") {
       delete e.serviceId;
@@ -97,18 +104,13 @@
 <Modal title={site ? `Edit ${site.name}` : "New site"} onclose={oncancel}>
   <form id="site-form" class="dlg-body stack" onsubmit={save} oninput={revalidate} novalidate>
     {#if formError}<div class="notice bad" role="alert"><Icon name="alert" /><span>{formError}</span></div>{/if}
-    <div class="grid2">
-      <div class="field"><label>
-        <span class="label">Name</span>
-        <input type="text" bind:value={name} oninput={onName} maxlength="64" aria-invalid={!!errors.name} placeholder="My shop" /></label>
-        {#if errors.name}<span class="err">{errors.name}</span>{/if}
-      </div>
-      <div class="field"><label>
-        <span class="label">Domain</span>
-        <input type="text" class="mono" bind:value={domain} oninput={() => (domainTouched = true)} aria-invalid={!!errors.domain} placeholder="shop.{suffixes[0] ?? 'localhost'}" spellcheck="false" autocapitalize="off" /></label>
-        {#if errors.domain}<span class="err">{errors.domain}</span>{:else}<span class="hint">Must end in .{suffixes.join(" or .")}. Works in the browser with no setup.</span>{/if}
-      </div>
+    <div class="field"><label>
+      <span class="label">Name</span>
+      <input type="text" bind:value={name} oninput={onName} maxlength="64" aria-invalid={!!errors.name} placeholder="My shop" /></label>
+      {#if errors.name}<span class="err">{errors.name}</span>{/if}
     </div>
+
+    <DomainField bind:host bind:ending {def} {domains} {https} error={errors.domain ?? ""} onedit={() => (hostTouched = true)} />
 
     <div class="field" role="radiogroup" aria-labelledby="target-l" data-tour="site-target">
       <span class="label" id="target-l">Points to</span>
@@ -142,9 +144,10 @@
       </div>
     {/if}
 
-    <div class={site ? "grid2" : "stack"}>
-      <label class="check"><input type="checkbox" bind:checked={https} /> <span>Use HTTPS instead of HTTP ({siteServer(app.settings) === "nginx" ? "Zero2Dev local certificate" : "Caddy local certificate"})</span></label>
-      {#if site}<label class="check"><input type="checkbox" bind:checked={enabled} /> <span>Enabled</span></label>{/if}
+    <div class="switch-line">
+      <label for="site-https" class="grow"><span class="label">HTTPS</span>
+        <span class="hint">Open it as https:// with {siteServer(app.settings) === "nginx" ? "Zero2Dev's" : "Caddy's"} local certificate.</span></label>
+      <input id="site-https" type="checkbox" role="switch" class="switch" bind:checked={https} />
     </div>
   </form>
   {#snippet footer()}
@@ -152,3 +155,16 @@
     <button class="btn primary" type="submit" form="site-form" disabled={saving} data-tour="save-site">{site ? "Save changes" : "Create site"}</button>
   {/snippet}
 </Modal>
+
+<style>
+  .switch-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .switch-line label {
+    display: grid;
+    gap: 3px;
+    cursor: pointer;
+  }
+</style>

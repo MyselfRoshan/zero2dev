@@ -202,7 +202,7 @@
         <h2 id="g-{g.id}">{g.title}</h2>
         <span class="muted small">
           {g.text}
-          {#if g.id === "servers"}<a href="#/settings">Choose which one in Settings.</a>{/if}
+          {#if g.id === "servers"}<a href="#/sites?server">Choose which one on the Sites page.</a>{/if}
         </span>
       </div>
       <div class={view === "grid" ? "tiles" : "rows card"}>

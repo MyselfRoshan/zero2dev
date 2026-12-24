@@ -57,6 +57,25 @@ func runtimeValue(rt model.Runtime) string {
 	return filepath.Dir(rt.Binary)
 }
 
+// goFolderVar is the value of a variable that names one of Zero2Dev's Go folders when it follows the
+// default Go runtime: GOBIN is where `go install` puts programs (data\go\path\bin, the folder the shims
+// and the activate scripts already put on PATH), GOPATH the data\go\path folder and GOCACHE the build
+// cache. Any other name keeps meaning "the folder of the default Go" (GOROOT).
+func goFolderVar(name, home string) (string, bool) {
+	if home == "" {
+		return "", false
+	}
+	switch strings.ToUpper(name) {
+	case "GOBIN":
+		return model.GoToolsDir(home), true
+	case "GOPATH":
+		return model.GoPath(home), true
+	case "GOCACHE":
+		return model.GoCache(home), true
+	}
+	return "", false
+}
+
 // Validate checks the config the user sent and returns it cleaned up: names and
 // folders trimmed, ids made for new items, duplicates refused. A runtime that was
 // removed meanwhile is only an error on an item that is switched on.
@@ -264,6 +283,9 @@ func Resolve(home string, d store.Data, exists func(string) bool) Plan {
 			rt, ok := defaultOf(d, v.Kind)
 			if rt, r.Problem = usable(rt, ok, v.Kind, exists); r.Problem == "" {
 				r.Value = runtimeValue(rt)
+				if folder, is := goFolderVar(v.Name, home); is && v.Kind == "go" {
+					r.Value = folder
+				}
 			}
 		case model.EnvRuntime:
 			rt, ok := runtimeByID(d.Runtimes, v.RuntimeID)

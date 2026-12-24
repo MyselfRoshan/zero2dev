@@ -97,36 +97,28 @@ export function envRowsToMap(rows: { key: string; value: string }[]): { env: Rec
   return { env };
 }
 
-export function parseSuffixes(suffix: string): string[] {
-  return suffix
-    .split(/[\s,]+/)
-    .map((s) => s.trim().replace(/^\./, "").toLowerCase())
-    .filter(Boolean);
-}
-
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function validateDomain(domain: string, suffixes: string[]): string | undefined {
+/** A site's address: a lowercase host name with any ending (the daemon's sites.CheckDomain). */
+export function validateDomain(domain: string): string | undefined {
   const d = domain.trim();
-  if (!d) return "Enter a domain.";
+  if (!d) return "Enter an address.";
   if (d !== d.toLowerCase()) return "Use lowercase letters only.";
   const labels = d.split(".");
-  if (labels.length < 2 || labels.some((l) => !LABEL.test(l))) return "Use a hostname such as shop.localhost.";
-  const list = suffixes.length ? suffixes : ["localhost"];
-  if (!list.some((s) => d.endsWith("." + s))) {
-    return `The domain must end with ${list.map((s) => "." + s).join(" or ")}.`;
-  }
+  if (labels.length < 2 || labels.some((l) => !LABEL.test(l)))
+    return "Use letters, digits and hyphens, for example my-shop.";
+  if (/^\d+$/.test(labels[labels.length - 1])) return "Use a name, not an IP address.";
   return undefined;
 }
 
 export type SiteField = "name" | "domain" | "root" | "serviceId" | "upstreamPort";
 
-export function validateSite(v: SiteInput, suffixes: string[]): Errors<SiteField> {
+export function validateSite(v: SiteInput): Errors<SiteField> {
   const e: Errors<SiteField> = {};
   const name = v.name.trim();
   if (!name) e.name = "Enter a name.";
   else if (name.length > 64) e.name = "Use 64 characters or fewer.";
-  const de = validateDomain(v.domain, suffixes);
+  const de = validateDomain(v.domain);
   if (de) e.domain = de;
   if (v.type === "static") {
     if (!v.root.trim()) e.root = "Choose the folder to serve.";
@@ -192,10 +184,10 @@ export function validateSettings(v: {
   const e: Errors<SettingsField> = {};
   const pe = validateProxyUrl(v.downloadProxy ?? "");
   if (pe) e.downloadProxy = pe;
-  const sf = parseSuffixes(v.domainSuffix);
-  if (sf.length === 0) e.domainSuffix = "Enter a suffix such as localhost.";
-  else if (sf.some((s) => !s.split(".").every((l) => LABEL.test(l))))
-    e.domainSuffix = "Use letters, digits and hyphens, for example localhost or test.";
+  const sf = v.domainSuffix.trim().replace(/^\./, "").toLowerCase();
+  if (!sf) e.domainSuffix = "Enter an ending such as localhost.";
+  else if (!sf.split(".").every((l) => LABEL.test(l)))
+    e.domainSuffix = "Use one ending of letters, digits and hyphens, for example localhost or test.";
   if (!isValidPort(v.proxyHttpPort, false)) e.proxyHttpPort = "Port must be 1-65535.";
   if (!isValidPort(v.proxyHttpsPort, false)) e.proxyHttpsPort = "Port must be 1-65535.";
   if (!e.proxyHttpPort && !e.proxyHttpsPort && v.proxyHttpPort === v.proxyHttpsPort)

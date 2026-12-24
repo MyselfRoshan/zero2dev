@@ -154,31 +154,59 @@ export default async function steps({ page, BASE, step, apiCall, assert, pickTyp
     },
   );
 
-  await step("vite+: the Environment page chooses where node, npm and npx in a terminal come from", async () => {
-    await page.goto(BASE + "/#/environment");
-    const sel = page.getByLabel("node, npm and npx in a terminal come from");
-    await sel.waitFor();
-    assert.equal(await sel.inputValue(), "zero2dev", "Zero2Dev's Node is the default");
-    await sel.selectOption("viteplus");
-    await page
-      .getByTestId("env-changes")
-      .getByText(/node, npm and npx in a terminal will come from Vite\+/)
-      .waitFor();
-    await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
-    await page.getByTestId("env-result").waitFor();
-    assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "viteplus");
-    await page.reload();
-    assert.equal(
-      await page.getByLabel("node, npm and npx in a terminal come from").inputValue(),
-      "viteplus",
-      "it stays",
-    );
-    // back to the default (and the API refuses another value)
-    await page.getByLabel("node, npm and npx in a terminal come from").selectOption("zero2dev");
-    await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
-    await page.getByTestId("env-result").waitFor();
-    assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "");
-    const bad = await apiCall("PUT", "/api/environment", { path: [], vars: [], nodeFrom: "bun" });
-    assert.match(bad.error?.message ?? "", /nodeFrom/);
-  });
+  await step(
+    "vite+: the Default versions item offers where node, npm and npx come from, once Vite+ is installed",
+    async () => {
+      // not offered while there is no Vite+ runtime: it would change nothing
+      const had = (await apiCall("GET", "/api/runtimes")).some((r) => r.kind === "viteplus");
+      await page.goto(BASE + "/#/environment");
+      await page.getByTestId("env-path-card").waitFor();
+      if (!had) assert.equal(await page.getByTestId("env-node-from").count(), 0, "hidden without Vite+");
+      const vp = had
+        ? null
+        : await apiCall("POST", "/api/runtimes/register", {
+            kind: "viteplus",
+            binary: "C:\\tools\\vite-plus\\vp.exe",
+            version: "1.7.0",
+          });
+      await page.reload();
+      // the choice sits inside the row of the shims folder, not at the end of the page
+      const row = page.getByTestId("env-path-row").filter({ hasText: "Default versions" });
+      const group = row.getByTestId("env-node-from");
+      await group.waitFor();
+      const zero = group.getByRole("radio", { name: /Zero2Dev's Node/ });
+      const vite = group.getByRole("radio", { name: /Vite\+'s Node/ });
+      assert.equal(await zero.isChecked(), true, "Zero2Dev's Node is the default");
+      await vite.check();
+      await page
+        .getByTestId("env-changes")
+        .getByText(/node, npm and npx in a terminal will come from Vite\+/)
+        .waitFor();
+      await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
+      await page.getByTestId("env-result").waitFor();
+      assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "viteplus");
+      await page.reload();
+      assert.equal(
+        await page
+          .getByTestId("env-path-row")
+          .filter({ hasText: "Default versions" })
+          .getByRole("radio", { name: /Vite\+'s Node/ })
+          .isChecked(),
+        true,
+        "it stays",
+      );
+      // back to the default (and the API refuses another value)
+      await page
+        .getByTestId("env-path-row")
+        .filter({ hasText: "Default versions" })
+        .getByRole("radio", { name: /Zero2Dev's Node/ })
+        .check();
+      await page.getByRole("button", { name: /^Apply \d+ changes?$/ }).click();
+      await page.getByTestId("env-result").waitFor();
+      assert.equal((await apiCall("GET", "/api/environment")).config.nodeFrom, "");
+      const bad = await apiCall("PUT", "/api/environment", { path: [], vars: [], nodeFrom: "bun" });
+      assert.match(bad.error?.message ?? "", /nodeFrom/);
+      if (vp?.id) await apiCall("DELETE", `/api/runtimes/${vp.id}`);
+    },
+  );
 }

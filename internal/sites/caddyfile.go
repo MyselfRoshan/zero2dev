@@ -94,12 +94,20 @@ func address(s model.Site, st model.Settings) string {
 	return "http://" + s.Domain + ":" + strconv.Itoa(st.ProxyHTTPPort)
 }
 
-// URL is the browser URL for a site.
+// URL is the browser URL for a site. The port is left out when it is the one the browser assumes
+// (80 for http, 443 for https), so a site on the standard ports opens as http://shop.localhost.
 func URL(s model.Site, st model.Settings) string {
 	if s.HTTPS {
-		return "https://" + s.Domain + ":" + strconv.Itoa(st.ProxyHTTPSPort)
+		return "https://" + s.Domain + portSuffix(st.ProxyHTTPSPort, 443)
 	}
-	return "http://" + s.Domain + ":" + strconv.Itoa(st.ProxyHTTPPort)
+	return "http://" + s.Domain + portSuffix(st.ProxyHTTPPort, 80)
+}
+
+func portSuffix(port, standard int) string {
+	if port == standard {
+		return ""
+	}
+	return ":" + strconv.Itoa(port)
 }
 
 func quotePath(p string) string {

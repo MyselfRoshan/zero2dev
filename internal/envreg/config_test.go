@@ -410,3 +410,32 @@ func TestValidateNodeFrom(t *testing.T) {
 		t.Error("an unknown source is refused")
 	}
 }
+
+// A variable that follows the default Go and is named GOBIN, GOPATH or GOCACHE stands for the Zero2Dev
+// Go folder of that name (data\go\path\bin ...), not for Go's install folder (GOROOT).
+func TestResolveGoFolderVariables(t *testing.T) {
+	home := t.TempDir()
+	goRt := mkRuntime(t, home, "rt_go", "go", "go-1.24/bin/go.exe", true)
+	d := store.Data{Runtimes: []model.Runtime{goRt}, Env: model.EnvConfig{Vars: []model.EnvVar{
+		{ID: "envv_root", Name: "GOROOT", Source: model.EnvDefault, Kind: "go", Enabled: true},
+		{ID: "envv_bin", Name: "GOBIN", Source: model.EnvDefault, Kind: "go", Enabled: true},
+		{ID: "envv_path", Name: "gopath", Source: model.EnvDefault, Kind: "go", Enabled: true},
+		{ID: "envv_cache", Name: "GOCACHE", Source: model.EnvDefault, Kind: "go", Enabled: true},
+	}}}
+	plan := Resolve(home, d, fileExists)
+	want := map[string]string{
+		"envv_root":  filepath.Join(home, "bin", "go-1.24"),
+		"envv_bin":   model.GoToolsDir(home),
+		"envv_path":  model.GoPath(home),
+		"envv_cache": model.GoCache(home),
+	}
+	for id, w := range want {
+		if got := plan.Vars[id].Value; got != w {
+			t.Errorf("%s = %q, want %q", id, got, w)
+		}
+	}
+	// without a Go runtime there is nothing to point at
+	if r := Resolve(home, store.Data{Env: d.Env}, fileExists).Vars["envv_bin"]; r.Value != "" || r.Problem == "" {
+		t.Errorf("no Go: %+v", r)
+	}
+}

@@ -60,6 +60,11 @@ var ghSpecs = []ghSpec{
 	{kind: "mailpit", label: "Mailpit", repo: "axllent/mailpit",
 		asset: regexp.MustCompile(`^mailpit-windows-amd64\.zip$`), tag: regexp.MustCompile(`^v(\d+\.\d+\.\d+)$`),
 		bin: "mailpit.exe", strip: 0, keep: 3},
+	// cloudflared is one portable program (cloudflared-windows-amd64.exe, 55 MB), not an archive: the installer
+	// copies it in as cloudflared.exe. The version is the tag (2026.12.0).
+	{kind: "cloudflared", label: "cloudflared", repo: "cloudflare/cloudflared",
+		asset: regexp.MustCompile(`^cloudflared-windows-amd64\.exe$`), tag: regexp.MustCompile(`^(\d{4}\.\d+\.\d+)$`),
+		bin: "cloudflared.exe", strip: 0, keep: 2},
 	// Vite+: the ZIP holds only the launcher (vp.exe, vp-shim.exe); the installer then runs it once
 	// with VP_HOME in the data folder and it fetches the rest there (docs/API.md, "Vite+ details").
 	// One version only: every version shares one VP_HOME.

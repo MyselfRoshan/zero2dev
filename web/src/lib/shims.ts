@@ -1,4 +1,4 @@
-// Pure helpers for the "Command line" section of Settings: where the shims folder is and
+// Pure helpers for the "In one terminal, once" card of the Environment page: where the shims folder is and
 // the lines a user types to activate Zero2Dev's tools in the current terminal.
 import { joinPath } from "./installer";
 

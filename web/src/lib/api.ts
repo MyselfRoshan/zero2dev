@@ -4,6 +4,9 @@ import type {
   ProjectImportPlan,
   ProjectImportRequest,
   DetectResult,
+  HostsStatus,
+  Tunnel,
+  PortsView,
   Framework,
   NewProjectPlan,
   NewProjectRequest,
@@ -263,6 +266,21 @@ export const api = {
   getJob: (id: string) => request<Job>("GET", `/api/jobs/${enc(id)}`),
 
   listSites: () => request<Site[]>("GET", "/api/sites"),
+  /** The sites that are shared now, through Cloudflare quick tunnels. */
+  listTunnels: () => request<Tunnel[]>("GET", "/api/tunnels"),
+  /** Share a site for 1 to 8 hours: starts cloudflared; the address arrives with a tunnel.changed event. */
+  shareSite: (id: string, hours: number) => request<Tunnel>("POST", `/api/sites/${enc(id)}/share`, { hours }),
+  /** End the sharing of a site. */
+  stopSharing: (id: string) => request<void>("DELETE", `/api/sites/${enc(id)}/share`),
+  /** The Windows hosts file and the domains Zero2Dev keeps in it. */
+  getHosts: () => request<HostsStatus>("GET", "/api/hosts"),
+  /** Turn it on: one Windows administrator prompt (when not given yet), then the lines are written. */
+  enableHosts: () => request<HostsStatus>("POST", "/api/hosts/enable"),
+  /** Undo: the lines leave the file and the access is taken back (another prompt). */
+  disableHosts: () => request<HostsStatus>("POST", "/api/hosts/disable"),
+  /** Who holds the site server's two ports (the settings' ports when none are given). Changes nothing. */
+  checkPorts: (http?: number, https?: number) =>
+    request<PortsView>("GET", `/api/sites/ports${http && https ? `?http=${http}&https=${https}` : ""}`),
   createSite: (b: SiteInput) => request<Site>("POST", "/api/sites", b),
   updateSite: (id: string, b: SiteInput) => request<Site>("PUT", `/api/sites/${enc(id)}`, b),
   deleteSite: (id: string) => request<void>("DELETE", `/api/sites/${enc(id)}`),

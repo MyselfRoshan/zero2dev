@@ -36,6 +36,12 @@ type Manager struct {
 	em   Emitter
 	sup  Restarter
 	mu   sync.Mutex // serialises config writes
+	// Hosts, when set, is told after every config write so that the hosts file follows the sites
+	// (internal/hosts). Its failure is shown on the Settings page, never a reason to fail a site change.
+	Hosts interface{ Sync() error }
+	// Tunnels, when set, is told after every config write so that a site that was switched off or deleted stops
+	// being shared (internal/tunnel).
+	Tunnels interface{ Reconcile() }
 }
 
 // New creates a Manager.
@@ -172,6 +178,12 @@ func (m *Manager) Regenerate() error {
 	m.mu.Unlock()
 	if err != nil {
 		return err
+	}
+	if m.Hosts != nil {
+		_ = m.Hosts.Sync()
+	}
+	if m.Tunnels != nil {
+		m.Tunnels.Reconcile()
 	}
 	for _, s := range d.Services {
 		if isServerFor(s, Server(d.Settings)) && m.sup.State(s.ID) == model.StateRunning {
@@ -338,20 +350,16 @@ func unsafeForCaddy(p string) bool {
 	return strings.ContainsAny(p, "\"{}'`\r\n\x00") || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 })
 }
 
-// CheckDomain checks a (lower case) site domain: a valid host name that ends with the configured
-// suffix, .localhost or .test, and that no other site than selfID uses.
+// CheckDomain checks a (lower case) site domain: a valid host name with any ending, that no other site than
+// selfID uses. Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
+// that need the hosts file or that hide a real website. A last label of digits only is refused: that is an IP
+// address, not a name.
 func CheckDomain(domain, selfID string, d store.Data) error {
 	if len(domain) > 253 || !domainRE.MatchString(domain) {
 		return apperr.BadRequest("domain %q is not a valid hostname", domain)
 	}
-	ok := false
-	for _, suf := range []string{d.Settings.DomainSuffix, "localhost", "test"} {
-		if suf != "" && strings.HasSuffix(domain, "."+suf) {
-			ok = true
-		}
-	}
-	if !ok {
-		return apperr.BadRequest("domain must end with .%s (or .localhost / .test)", d.Settings.DomainSuffix)
+	if last := domain[strings.LastIndexByte(domain, '.')+1:]; strings.Trim(last, "0123456789") == "" {
+		return apperr.BadRequest("domain %q is not a valid hostname", domain)
 	}
 	for _, o := range d.Sites {
 		if o.Domain == domain && o.ID != selfID {

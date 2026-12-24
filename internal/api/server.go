@@ -22,11 +22,13 @@ import (
 	"zero2dev/internal/dbtools"
 	"zero2dev/internal/envreg"
 	"zero2dev/internal/events"
+	"zero2dev/internal/hosts"
 	"zero2dev/internal/installer"
 	"zero2dev/internal/jobs"
 	"zero2dev/internal/migrate"
 	"zero2dev/internal/model"
 	"zero2dev/internal/newproject"
+	"zero2dev/internal/portcheck"
 	"zero2dev/internal/projectfile"
 	"zero2dev/internal/runtimes"
 	"zero2dev/internal/sites"
@@ -34,6 +36,7 @@ import (
 	"zero2dev/internal/store"
 	"zero2dev/internal/supervisor"
 	"zero2dev/internal/tasks"
+	"zero2dev/internal/tunnel"
 	"zero2dev/internal/winpick"
 )
 
@@ -81,6 +84,12 @@ type Deps struct {
 	NewProject *newproject.Manager
 	// 0.0.6, part 2: ProjectFile may be nil (its routes then answer 501).
 	ProjectFile *projectfile.Manager
+	// Tunnels shares sites through Cloudflare quick tunnels (nil: its routes answer 501).
+	Tunnels *tunnel.Manager
+	// Hosts keeps domains in the Windows hosts file (nil: its routes answer 501).
+	Hosts *hosts.Manager
+	// PortCheck answers GET /api/sites/ports (nil: the real system, portcheck.Check). Replaced in tests.
+	PortCheck func(ports []int, own func(portcheck.Holder) bool) []portcheck.Report
 	// PickFile shows the native Open / Save as dialog (winpick.File); nil
 	// means not available. Replaced in tests.
 	PickFile func(o winpick.FileOptions) (path string, ok bool, err error)
@@ -105,6 +114,9 @@ func New(d Deps) *Server {
 	s.origins = map[string]bool{"http://127.0.0.1:" + p: true, "http://localhost:" + p: true}
 	if d.Cfg.DevOrigin != "" {
 		s.origins[d.Cfg.DevOrigin] = true
+	}
+	if d.Tunnels != nil {
+		d.Tunnels.SiteServerRunning = s.siteServerRunning
 	}
 	s.routes()
 	return s
@@ -157,6 +169,13 @@ func (s *Server) routes() {
 	s.handle("GET /api/catalog", s.listCatalog)
 	s.handle("GET /api/catalog/status", s.catalogStatus)
 	s.handle("POST /api/catalog/refresh", s.refreshCatalog)
+	s.handle("GET /api/sites/ports", s.checkPorts)
+	s.handle("GET /api/tunnels", s.listTunnels)
+	s.handle("POST /api/sites/{id}/share", s.shareSite)
+	s.handle("DELETE /api/sites/{id}/share", s.unshareSite)
+	s.handle("GET /api/hosts", s.getHosts)
+	s.handle("POST /api/hosts/enable", s.enableHosts)
+	s.handle("POST /api/hosts/disable", s.disableHosts)
 	s.handle("GET /api/sites", s.listSites)
 	s.handle("POST /api/sites", s.createSite)
 	s.handle("PUT /api/sites/{id}", s.updateSite)

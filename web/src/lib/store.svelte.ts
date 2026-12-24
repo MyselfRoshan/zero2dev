@@ -75,6 +75,10 @@ export const crashes = $state<Record<string, ServiceCrashedEvent>>({});
 
 /** Bumped on every `environment.changed` event: the Environment page reloads when it changes. */
 export const envSignal = $state({ n: 0 });
+/** Bumped on every `hosts.changed` event: the Sites page and its dialogs read the hosts-file state again. */
+export const hostsSignal = $state({ n: 0 });
+/** Bumped on every `tunnel.changed` event: the Sites page reads the shared sites again. */
+export const tunnelSignal = $state({ n: 0 });
 export function dismissCrash(id: string): void {
   delete crashes[id];
 }
@@ -435,6 +439,12 @@ function onEvent(type: EventType, d: unknown) {
       break;
     case "environment.changed":
       envSignal.n++;
+      break;
+    case "hosts.changed":
+      hostsSignal.n++;
+      break;
+    case "tunnel.changed":
+      tunnelSignal.n++;
       break;
     case "runtimes.changed":
       void loadRuntimes();

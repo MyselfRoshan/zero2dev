@@ -176,7 +176,6 @@ Pick a **Database** (also under Advanced) and the service gets its connection as
 | Node.js | Run a **script** or an **npm script** (names from your package.json are suggested); **Restart when a file changes** `--watch` (Node 18.11+); **debugger** `--inspect` [9229]; **NODE_ENV** [development] | npm's download cache: `data\node\npm-cache` |
 | PHP | **Document root**; **Router script**; php.ini **start from** development or production; **Extensions** (tick boxes for everything in that PHP's `ext` folder) [curl, fileinfo, mbstring, openssl, mysqli, pdo_mysql, pdo_sqlite, sqlite3, zip, intl]; **memory_limit** [256M], **upload_max_filesize** / **post_max_size** [64M], **max_execution_time** [60], **display_errors** [on], **date.timezone** [UTC]; **More php.ini lines**; **Xdebug** mode, start and editor port [9003] | The service's own `php.ini`, sessions, uploads and Xdebug output: `data\php\<service id>` |
 | Go | **Package** [.]; **Build tags**; **Keep Go's downloads and build cache in the data folder** [on] | `data\go` (GOPATH, GOCACHE, GOENV). Tools you install with `go install` (`air`, `dlv`, `gopls`) go to `data\go\path\bin` while that setting is on, and are on `PATH` for Go services, custom services (so `air` works as a command) and **Open terminal**. With the setting off, Go keeps its own default (`%USERPROFILE%\go`, tools in `%USERPROFILE%\go\bin`) and that folder is on `PATH` instead |
-| Go | **Package** [.]; **Build tags**; **Keep Go's downloads and build cache in the data folder** [on] | `data\go` (GOPATH, GOCACHE, GOENV). Tools you install with `go install` (`air`, `dlv`, `gopls`) go to `data\go\path\bin` while that setting is on, and are on `PATH` for Go services, custom services (so `air` works as a command) and **Open terminal**. With the setting off, Go keeps its own default (`%USERPROFILE%\go`, tools in `%USERPROFILE%\go\bin`) and that folder is on `PATH` instead |
 | Java | Run a **JAR** or a **main class** with a class path; **Max memory** `-Xmx`; **Pass the port as server.port** (Spring Boot); **debugger** [5005] | none |
 | MariaDB, MySQL | **Character set** [utf8mb4], **Collation**, **SQL mode** (server default, strict, permissive for old apps), **Max connections** [151], **InnoDB buffer pool** [128M], **Max packet size** [64M], **Log every query**, **Log slow queries** [after 2 s] | The database files: `data\mariadb\<service id>`, `data\mysql\...` |
 | PostgreSQL | **Max connections** [100], **Shared buffers** [128MB], **Log statements** [none], **Log statements slower than** [off], **Time zone** | `data\postgres\<service id>` |
@@ -194,10 +193,10 @@ A *site* maps a name like `demo.localhost` to a folder (a static website) or to 
 
 1. Open **Sites** and click **New site**.
 2. Fill in:
-   - **Name**: a label for you. The domain is filled in from it (`My Shop` becomes `my-shop.localhost`) until you edit the domain yourself.
-   - **Domain**: lowercase, ending in `.localhost`, e.g. `demo.localhost`.
+   - **Name**: a label for you. The address is filled in from it (`My Shop` becomes `my-shop.localhost`) until you edit the address yourself.
+   - **Address**: a name (lowercase letters, digits, hyphens and dots) and an ending from the list, e.g. `demo` and `.localhost`. The line below shows the address the site will open at and what the ending needs. Pasting `shop.test` into the name moves `.test` into the list. **Other...** takes any ending; see [Which ending?](#which-ending).
    - **Points to**: *A service* (one of your services; the site follows its port), *A port* (an app you start yourself), or *A folder* (static files served as they are).
-   - **Use HTTPS instead of HTTP** if you want `https://` (see [Settings](#6-settings)).
+   - **HTTPS**: switch it on if you want `https://` (trusting the certificate is under [Address settings](#address-settings)).
 
    ![New site form: name, domain, type static, folder to serve](screenshots/07-site-form.png)
 
@@ -210,9 +209,75 @@ A *site* maps a name like `demo.localhost` to a folder (a static website) or to 
 
 Browsers resolve `*.localhost` to your own computer, so no hosts-file edit and no administrator rights are needed. Edits to sites are applied to Caddy automatically.
 
+### Which ending?
+
+| Ending | What it needs |
+| --- | --- |
+| `.localhost` | Nothing. Browsers resolve it to your own computer |
+| `.test` and other endings | A line in the Windows hosts file (see [the hosts file](#domains-like-shoptest-the-hosts-file)) |
+| `.local` | The hosts file, and names may be slow to open because Windows also searches the network for them |
+| `.dev`, `.app`, `.page` | The hosts file and **HTTPS**: browsers open these only over https |
+
+Any ending is allowed. An ending that real websites use (`.com`, `.io` ...) gets a warning: once the hosts file is on, this PC opens your site instead of the real website of that name.
+
+### Address settings
+
+**Address settings** at the top of the **Sites** page holds what all sites share. **Save** applies it; a running Caddy or nginx restarts when it has to.
+
+| Part | What it does |
+| --- | --- |
+| **How site addresses look** | **Without a port number** (ports 80 and 443), **With a port number** (8080 and 8443, the default) or **Custom ports** |
+| **Ending for new sites** | What a new site starts with: `.localhost`, `.test` or your own. Each site can use any ending |
+| **Domains outside .localhost** | Turns the hosts-file lines on or off. Acts at once, not with **Save** |
+| **Advanced: site server** | **Caddy** (default) or **nginx** serves your sites. Switching stops the running one and starts the other; both use the same ports |
+| **Advanced: HTTPS** | Caddy only: let it trust its local certificate authority. **Off by default**: nothing outside the Zero2Dev folder changes, and browsers warn about `https://` sites; **How to trust it yourself** shows the certificate file to import. Switched on, Caddy adds its certificate to Windows on save (you may get a security prompt). With nginx, Zero2Dev makes its own CA at `data\nginx\certs\ca.crt` |
+
+### Sites without a port number: ports 80 and 443
+
+By default the site server listens on `8080` and `8443`, so sites open as `http://demo.localhost:8080`. Browsers leave the port out for `80` (http) and `443` (https), so on those ports a site opens as `http://demo.localhost`. Windows needs no permission for them.
+
+1. Open **Sites**, press **Address settings** and pick **Without a port number**.
+2. Zero2Dev checks both ports. If something holds one, the dialog names the program (with its process number and path) and what to do: for IIS, stop the *World Wide Web Publishing Service* in Windows' Services (or `net stop w3svc` in a command prompt started as administrator); for Apache, another nginx or another program, close it; for a port Windows keeps back (Hyper-V or Docker), `net stop winnat` and `net start winnat` as administrator, or keep the other ports. Zero2Dev does not stop these for you, because that needs administrator rights.
+3. Press **Check again** after you freed the port. When both ports are free, press **Save**. A running Caddy or nginx restarts on the new ports.
+4. **With a port number** goes back to 8080 and 8443.
+
+Links to your sites (Sites, Projects, the dashboard) leave the port out on 80 and 443.
+
+### Share a site for a few hours
+
+To show a site to a client, or to receive a webhook, without deploying anything:
+
+1. **Runtimes**, group **Tools**: install **cloudflared** (one portable program, about 55 MB). Nothing is installed in Windows.
+2. Make sure the site is **enabled** and the site server (Caddy or nginx) is **running** on the Services page.
+3. **Sites**, press **Share** on the site's row, choose **1, 4 or 8 hours** and press **Start sharing**. A panel appears under the site. It first says *Starting the tunnel...*, then *Almost ready*, and only then shows an address like `https://quiet-river-1234.trycloudflare.com` with **Copy link**, **Stop sharing** and the time left; the site also gets a **shared** tag. A brand-new address takes a few seconds to be known on the internet, and a browser that asks too early says *Server Not Found*; Zero2Dev checks for you and shows the address when it works.
+   - If the panel says *This PC cannot open the public address yet* and stays like that for minutes, the network's DNS does not know the address (a filtering DNS, a company network or a VPN can do that). Try another network, or open the address from a phone on mobile data. `data\logs\cloudflared.log` says what each look-up saw.
+4. Send the address. **Stop sharing** ends it at once; it also ends when the hours are up, when you switch the site off or delete it, and when Zero2Dev quits.
+
+**Read this first.** Anyone who has the address can open the site, and everything it serves or passes on: pages, files, an admin area, an API behind it. Share only what you are happy to show. The address is a quick tunnel from Cloudflare: free and without an account, but with no promise of uptime, and the address changes every time. For an HTTPS site the tunnel uses the site's own certificate name and does not check the local certificate (it is made by Caddy for this PC, so Cloudflare cannot know it). Cloudflare's own terms apply to the tunnel. Zero2Dev keeps the tunnel program's output in `data\logs\cloudflared.log`.
+
+### Domains like shop.test: the hosts file
+
+`*.localhost` domains open in every browser with no setup. A domain with another ending, such as `shop.test`, only opens when the Windows **hosts file** (`C:\Windows\System32\drivers\etc\hosts`) says it is this computer, and a hosts file has no wildcards: it needs one line per domain. Zero2Dev can keep those lines for you.
+
+1. Give a site a domain such as `shop.test` (pick `.test` in the site form). The Sites page says that it opens only with a line in the hosts file.
+2. Press **Turn it on** there, or open **Address settings** and, under **Domains outside .localhost**, press **Turn on**. Windows shows **one** prompt for administrator rights. It gives your Windows user permission to change this one file (it does not make Zero2Dev run as administrator, and nothing else is changed). Say no and nothing happens.
+3. Zero2Dev writes a block between two marker lines:
+
+   ```
+   # >>> Zero2Dev (managed block, do not edit between the markers) >>>
+   127.0.0.1 shop.test
+   # <<< Zero2Dev <<<
+   ```
+
+   Your own lines, above and below, are never touched. The file as it was is kept in `data\config\hosts.backup`.
+4. From then on the block follows the sites: add, rename, switch off or delete a site and the lines are rewritten. Sites on `.localhost` get no line.
+5. **Turn off and undo** takes the block out and gives the permission back (Windows asks once more).
+
+Good to know: Chrome and Edge use the hosts file; Firefox with *DNS over HTTPS* set to maximum protection can skip it. Antivirus programs sometimes warn when the hosts file changes; the block only maps your own domains to `127.0.0.1`. If the file has a start line of the block without its end line, Zero2Dev changes nothing and says so: fix or delete the start line by hand.
+
 To take a site offline without deleting it, click **Disable** in its row; **Enable** brings it back. It works like Stop and Start for services. **Enable all** and **Disable all** at the top of the page switch every site at once; the site server restarts once, not once per site.
 
-**Prefer nginx?** Install nginx on the **Runtimes** page, then pick **nginx** under **Settings > Site server** and save. Zero2Dev creates an **Nginx (sites)** service, stops Caddy if it was running and starts nginx in its place. Sites, domains and ports stay the same. nginx only listens on `127.0.0.1`.
+**Prefer nginx?** Install nginx on the **Runtimes** page, then pick **nginx** on the **Sites** page under **Address settings > Advanced** and save. Zero2Dev creates an **Nginx (sites)** service, stops Caddy if it was running and starts nginx in its place. Sites, domains and ports stay the same. nginx only listens on `127.0.0.1`.
 
 ---
 
@@ -417,7 +482,7 @@ Where the data is: Bruno's preferences and workspaces are in `data\bruno`; your 
 - **`vp` must be installed in the project.** Run **Install packages** on the service page (or `npm install`) first. Without it, Start answers "vp is not installed in this project: run npm install (or a task) first".
 - **Which Node runs it.** The setting **Node from** says it plainly: **Zero2Dev's Node** (the default) is the runtime chosen for the service, which Zero2Dev downloaded and checked. **Vite+'s Node** runs the service through the Vite+ program, which picks the version the project pins (`.node-version` and the others below) and downloads it when needed, so the first start can take a while. For that, install **Vite+** on the **Runtimes** page first (Tools group): **Install** downloads Vite+'s launcher and sets it up in `data\vite-plus` (its own Node and pnpm, about 270 MB). Zero2Dev starts that setup so that it does not change your PATH and does not touch a Vite+ you already have; the two copies are separate, and `vp` in your own terminal still means yours. Without it, Start says "Vite+ is not installed". The service page repeats the choice under "Node from".
 - **Where its files are.** Vite+, the Node and pnpm it downloads, and the package store all live in the Zero2Dev data folder (`data\vite-plus`, `data\node\pnpm-store`), not in your user profile, and Zero2Dev starts every Vite+ run that way. If you move or copy the Zero2Dev folder, Vite+ is repaired for its new place the next time Zero2Dev starts.
-- **Vite+ in your own terminal.** Turn on the shims folder on the **Environment** page: `vp`, `vpr`, `vpx`, `pnpm`, `yarn`, `bun` and the other commands Vite+ made work there, each started the right way (Zero2Dev's data folder, no files in your profile). **Do not** put `data\vite-plus\bin` or `fallback-bin` on your PATH yourself: those shims run without that setup, and the Environment page refuses them. The choice **node, npm and npx in a terminal come from** decides who owns those three names: **Zero2Dev's Node** (the default) or **Vite+'s Node**, which picks the version each project pins (`.node-version` and the others above).
+- **Vite+ in your own terminal.** Turn on the shims folder on the **Environment** page: `vp`, `vpr`, `vpx`, `pnpm`, `yarn`, `bun` and the other commands Vite+ made work there, each started the right way (Zero2Dev's data folder, no files in your profile). **Do not** put `data\vite-plus\bin` or `fallback-bin` on your PATH yourself: those shims run without that setup, and the Environment page refuses them. The choice **node, npm and npx in a terminal come from**, on the **Default versions** row of the Environment page once Vite+ is installed, decides who owns those three names: **Zero2Dev's Node** (the default) or **Vite+'s Node**, which picks the version each project pins (`.node-version` and the others above).
 - **Pinned Node versions.** If the folder pins a Node (`.node-version`, `devEngines.runtime` in `package.json`, `engines.node` or `.nvmrc`) that the service's Node does not satisfy, the command preview shows one warning, and so does the start log. It names an installed Node that does satisfy it (select it as the service's runtime on the form), or tells you to install one on the Runtimes page. The warning does not stop the start.
 
 ### CPU and memory
@@ -527,7 +592,7 @@ A *project* is a named group of services and sites that belong together: for exa
 
 What the buttons do:
 - **Start** switches the project's sites on, makes sure the site server (Caddy or nginx) is running if the project has a site, and starts the project's services in the project's **start order** (below). Services that are already running are left alone. A service starts after the ones it needs: its database and the services it **starts after**, even if they are not in the project (see below).
-- **Stop** stops the project's services one at a time, from the bottom of the start order up. The sites, the site server and every other service keep running.
+- **Stop** stops the project's services one at a time, from the bottom of the start order up, and switches the project's sites off again, as **Start** switched them on. The site server and every other service and site keep running.
 
 **Start order.** Once a project has two or more services, its form shows them under **Start order**, in the order you ticked them. Use the arrows to move a service up or down.
 - Start goes down the list. It waits for each service to be running (or to fail) before it starts the next one.
@@ -575,17 +640,15 @@ You are told when something crashes, whether or not it restarts:
 
 The programs Zero2Dev installs are not on your Windows `PATH`, so `node` in a new terminal is not the Node you installed there. Zero2Dev keeps a folder of small shims, `data\shims\`, to fix that when you want to:
 
-- It holds a `.cmd` for every command of the **default** version of each runtime: `node`, `npm`, `npx`, `php`, `java`, `javac`, `jar`, `go` and `gofmt`, and the client tools of the databases that have them (`mysql`, `mysqldump`, `psql`, `pg_dump`, `redis-cli` ...). Java and Go shims set `JAVA_HOME` and `GOROOT` for their own run, and the Go shims also set `GOPATH` to `data\go\path`, so `go install` puts `air`, `dlv` or `gopls` in `data\go\path\bin` from any terminal. Every program in that folder, and in Go's default `%USERPROFILE%\go\bin`, gets a shim of its own (`air.cmd` ...; Zero2Dev's folder wins a name), written the next time Zero2Dev starts, a runtime changes or you press **Apply** on the Environment page.
-- It holds a `.cmd` for every command of the **default** version of each runtime: `node`, `npm`, `npx`, `php`, `java`, `javac`, `jar`, `go` and `gofmt`, and the client tools of the databases that have them (`mysql`, `mysqldump`, `psql`, `pg_dump`, `redis-cli` ...). Java and Go shims set `JAVA_HOME` and `GOROOT` for their own run, and the Go shims also set `GOPATH` to `data\go\path`, so `go install` puts `air`, `dlv` or `gopls` in `data\go\path\bin` from any terminal. Every program in that folder, and in Go's default `%USERPROFILE%\go\bin`, gets a shim of its own (`air.cmd` ...; Zero2Dev's folder wins a name), written the next time Zero2Dev starts, a runtime changes or you press **Apply** on the Environment page.
+- It holds a `.cmd` for every command of the **default** version of each runtime: `node`, `npm`, `npx`, `php`, `java`, `javac`, `jar`, `go` and `gofmt`, and the client tools of the databases that have them (`mysql`, `mysqldump`, `psql`, `pg_dump`, `redis-cli` ...). Java and Go shims set `JAVA_HOME` and `GOROOT` for their own run, and the Go shims also set `GOPATH` to `data\go\path` and `GOCACHE` to `data\go\cache`, so `go install` puts `air`, `dlv` or `gopls` in `data\go\path\bin` and the build cache stays in the data folder (not `%LOCALAPPDATA%\go-build`) from any terminal. Your own `go env -w` settings stay in use there. Every program in that folder, and in Go's default `%USERPROFILE%\go\bin`, gets a shim of its own (`air.cmd` ...; Zero2Dev's folder wins a name), written the next time Zero2Dev starts, a runtime changes or you press **Apply** on the Environment page.
 - It also holds `activate.cmd`, `activate.ps1` and `activate.sh`.
 - Zero2Dev rewrites the folder whenever a runtime changes: installed, removed, registered, or **Make default**. Anything you put there yourself is left alone.
 
-**In one terminal, once.** Open **Settings > Command line** and copy the line for your shell:
+**In one terminal, once.** Open **Environment**, the card **In one terminal, once**, and copy the line for your shell (it also shows the shims folder):
 - Command Prompt: `call "D:\zero2dev\data\shims\activate.cmd"`
 - PowerShell: `. 'D:\zero2dev\data\shims\activate.ps1'`
 - Git Bash: `. /d/zero2dev/data/shims/activate.sh`
 
-The default runtimes are then first on `PATH` in that terminal, and `JAVA_HOME`, `GOROOT` and `GOPATH` are set there. The Go tools folders (`data\go\path\bin`, and Go's default `%USERPROFILE%\go\bin` when it exists) are on `PATH` too, so a tool you install later works at once. Nothing else changes. (If PowerShell says running scripts is disabled, run `Set-ExecutionPolicy -Scope Process Bypass` in that window first.) For the version a particular service uses, use **Open terminal** on its page instead.
 The default runtimes are then first on `PATH` in that terminal, and `JAVA_HOME`, `GOROOT` and `GOPATH` are set there. The Go tools folders (`data\go\path\bin`, and Go's default `%USERPROFILE%\go\bin` when it exists) are on `PATH` too, so a tool you install later works at once. Nothing else changes. (If PowerShell says running scripts is disabled, run `Set-ExecutionPolicy -Scope Process Bypass` in that window first.) For the version a particular service uses, use **Open terminal** on its page instead.
 
 **In every terminal (optional): the Environment page.** Open **Environment** in the sidebar. The top line says what Zero2Dev adds to your Windows environment right now. Below it, every folder and variable has its own switch. **Nothing is on by default**, and nothing changes until you apply.
@@ -594,7 +657,7 @@ The default runtimes are then first on `PATH` in that terminal, and `JAVA_HOME`,
 - **Folders on your PATH:**
   - *Default versions*, the folder of **one particular version** (**Add a runtime version**, for example only Node 26.13.1), or **Add your own folder** (with Browse).
   - Each row says which commands it gives you. A terminal searches the folders **from the top down**, so the higher folder wins. Use the up and down arrows to change the order. A row whose commands are already given by a folder above it says so.
-- **Variables:** `JAVA_HOME` and `GOROOT` are suggested, and a one-click chip offers `NODE_HOME` / `PHP_HOME` when those runtimes are installed. **Add a variable** lets you pick where the value comes from, and shows the exact line before you add it:
+- **Variables:** `JAVA_HOME` and `GOROOT` are suggested, `GOBIN` is a one-click chip for Go (the folder `go install` puts programs in: `data\go\path\bin`; a variable of the default Go named `GOPATH` or `GOCACHE` also points into `data\go`), and a one-click chip offers `NODE_HOME` / `PHP_HOME` when those runtimes are installed. **Add a variable** lets you pick where the value comes from, and shows the exact line before you add it:
   - the **default** version of a runtime, which moves along when you **Make default**;
   - **one version**;
   - **your own value**.
@@ -628,20 +691,16 @@ Things to know:
 
 ## 6. Settings
 
-The Settings page is split into sections, listed on the left (tabs on a narrow window): **Appearance**, **Sites**, **HTTPS**, **Downloads**, **Startup**, **Command line**, **This PC** and **Access**. As soon as you change something, an **Unsaved changes** bar appears at the bottom with **Discard** and **Save settings**; leaving the page with unsaved changes asks first.
+The Settings page is split into sections, listed on the left (tabs on a narrow window): **Appearance**, **Sites** (a link to the [address settings](#address-settings)), **Downloads**, **Startup**, **This PC** and **Access** (the command-line shims moved to the Environment page). As soon as you change something, an **Unsaved changes** bar appears at the bottom with **Discard** and **Save settings**; leaving the page with unsaved changes asks first.
 
 ![Settings page with its sections and the unsaved changes bar](screenshots/10-settings.png)
 
 | Section | Setting | What it does |
 | --- | --- | --- |
 | Appearance | **Theme**, **Accent colour** | How the dashboard looks; saved at once (see below) |
-| Sites | **Site server** | **Caddy** (default) or **nginx** serves your sites. Switching stops the running one and starts the other; both use the same ports |
-| | **Domain suffix** | The ending your site domains must use. `localhost` works everywhere with no setup |
-| | **HTTP / HTTPS proxy port** | Ports the site server listens on (`8080` / `8443`). The line below shows the resulting address. A running Caddy or nginx restarts for you |
-| HTTPS | **Let Caddy trust its local certificate authority** | Caddy only. **Off by default**: nothing outside the Zero2Dev folder changes, and browsers warn about `https://` sites; **How to trust it yourself** shows the certificate file to import. Switched on, a notice explains that Caddy will add its certificate to Windows on save (you may get a security prompt). With nginx, Zero2Dev makes its own CA at `data\nginx\certs\ca.crt` |
+| Sites | **Open address settings** | Ports, endings, the hosts file, the site server and HTTPS are set on the Sites page (see [Address settings](#address-settings)) |
 | Downloads | **Download proxy** | Used when installing runtimes on a company network, e.g. `http://proxy.company.com:8080`. Zero2Dev does not read the Windows proxy setting |
 | Startup | **Open this dashboard when Zero2Dev starts** | A switch |
-| Command line | **Shims folder**, the **activate** lines, and **Add Zero2Dev's tools to my Windows user PATH** | Use the default runtimes from your own terminals. The switch is off by default and is the one setting that writes to the registry (your user environment only); see [Command line](#command-line-use-the-runtimes-in-your-own-terminal). It is saved with **Save settings**, and if Windows refuses, a message says why and nothing is saved |
 | This PC | | The data folder (with **Copy**), whether the install is portable, the version, the API port and the program folder |
 | Access | | **Copy access token**, and **Sign out** of this browser in a separate box |
 
@@ -698,14 +757,17 @@ Keep `data\token` private: anyone who has it can start programs on your computer
 | A runtime will not install | **Runtimes** → open the failed job → **Show installer log** (also `data\logs\installer.log`). The message names the step that failed |
 | Download blocked or very slow | Set a **Download proxy** in Settings, or use **Import file** with an archive you downloaded yourself |
 | Windows or antivirus warns about `zero2dev.exe` | The program is not code-signed yet and it downloads and starts programs, which antivirus heuristics dislike. Check the SHA-256 in the release's checksum file, then allow it |
-| *Port already in use* | Another program uses that port. Pick a different port in the service or in Settings |
+| *Port already in use* | Another program uses that port; the message names it when Windows tells (`held by nginx, process 1234`). Close that program, or pick a different port in the service or in **Sites, Address settings**. Picking **Without a port number** there explains IIS and other usual holders of 80 and 443 |
+| **Share** says *Install cloudflared* or *The site server is not running* | Install **cloudflared** on the Runtimes page (Tools), and start the **Caddy** (or nginx) service on the Services page. A site that is switched off cannot be shared |
+| A shared address does not open or says *Bad gateway* | The site server or your app stopped, or the tunnel is still coming up (give it a few seconds). Press **Stop sharing** and **Share** again for a new address |
+| `shop.test` (a domain that does not end in `.localhost`) will not open | It needs a line in the Windows hosts file: **Sites, Address settings, Turn on**. The Sites page marks such sites. Firefox with DNS over HTTPS at maximum protection skips the hosts file |
 | `demo.localhost:8080` will not open | Check that the **Caddy** service is *running* (Services page) and read its log |
 | HTTPS shows a certificate warning | Expected while *Let Caddy trust its local certificate authority* is off. Trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn the setting on |
 | The page asks for a token | Open the full `#token=` link from the terminal, or paste `data\token` |
 | Service stays *failed* | Open its page: the last error and the live output say why (wrong folder, missing runtime, command not found). To have a service that keeps dying started again, turn on **Restart if it crashes** under Advanced |
 | *Dependency loop* when saving a service | Two services wait for each other (through **Starts after** or **Database**). The message names the loop; remove one link |
 | A service did not start because *it waits for* another | The service it starts after failed. Fix that one first (its page says why), then start again |
-| `node` in a terminal is the wrong version | Use **Open terminal** on the service's page, or `activate.cmd` / `activate.ps1` from Settings > Command line. Only the Environment page changes every new terminal |
+| `node` in a terminal is the wrong version | Use **Open terminal** on the service's page, or `activate.cmd` / `activate.ps1` from the Environment page, card **In one terminal, once**. Only the Environment page changes every new terminal |
 | *Could not change your user PATH* | The registry change did not work (for example the user `Path` has an unusual type). Nothing was saved. The message says why; you can keep using `activate.cmd` instead |
 
 Environment variables: `ZERO2DEV_HOME` (data folder), `ZERO2DEV_PORT` (panel port, default 7000), `ZERO2DEV_NO_BROWSER` (do not open the browser).

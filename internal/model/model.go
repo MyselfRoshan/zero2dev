@@ -110,6 +110,10 @@ func Deps(sv Service) []string {
 // and move with the data folder.
 func GoPath(home string) string { return filepath.Join(home, "go", "path") }
 
+// GoCache is Zero2Dev's GOCACHE (the compiled packages of `go build`, `go test`, `go run`): <home>/go/cache.
+// Without it Go keeps them in %LOCALAPPDATA%\\go-build, in the user profile.
+func GoCache(home string) string { return filepath.Join(home, "go", "cache") }
+
 // GoToolsDir is where `go install` puts programs under Zero2Dev's GOPATH: <GOPATH>/bin.
 func GoToolsDir(home string) string { return filepath.Join(GoPath(home), "bin") }
 
@@ -348,9 +352,12 @@ type Settings struct {
 	OpenBrowserOnStart bool   `json:"openBrowserOnStart"`
 	TrustLocalCA       bool   `json:"trustLocalCA"`
 	DownloadProxy      string `json:"downloadProxy"`
-	SiteServer         string `json:"siteServer"` // caddy (default) | nginx: which program serves the sites
-	Theme              string `json:"theme"`      // system (default) | light | dark: the dashboard's colour scheme
-	Accent             string `json:"accent"`     // #rrggbb: the dashboard's accent colour (default #1677ff)
+	// HostsEnabled: Zero2Dev keeps a block of 127.0.0.1 lines for the sites with a non-.localhost domain in
+	// the Windows hosts file (internal/hosts). Changed by POST /api/hosts/enable and /disable only (ignored on PUT).
+	HostsEnabled bool   `json:"hostsEnabled"`
+	SiteServer   string `json:"siteServer"` // caddy (default) | nginx: which program serves the sites
+	Theme        string `json:"theme"`      // system (default) | light | dark: the dashboard's colour scheme
+	Accent       string `json:"accent"`     // #rrggbb: the dashboard's accent colour (default #1677ff)
 	// Portable is changed by migrations only (ignored on PUT /api/settings).
 	Portable Portable `json:"portable"`
 }
@@ -424,12 +431,12 @@ type LogLine struct {
 // ServiceKinds and RuntimeKinds are the accepted enums.
 var (
 	ServiceKinds = []string{"custom", "node", "php", "go", "java", "python", "rust", "caddy", "nginx", "mariadb", "mysql", "postgres", "redis", "mailpit"}
-	RuntimeKinds = []string{"node", "php", "go", "java", "python", "rust", "composer", "viteplus", "caddy", "nginx",
+	RuntimeKinds = []string{"node", "php", "go", "java", "python", "rust", "composer", "viteplus", "cloudflared", "caddy", "nginx",
 		"mariadb", "mysql", "postgres", "redis", "mailpit",
 		"vscode", "vscodium", "notepadpp",
 		"heidisql", "dbeaver", "bruno", "hoppscotch", "other"}
 	// RemoteKinds can have their version lists fetched from the publishers.
-	RemoteKinds = []string{"node", "go", "caddy", "php", "java", "python", "rust", "composer", "viteplus", "nginx",
+	RemoteKinds = []string{"node", "go", "caddy", "php", "java", "python", "rust", "composer", "viteplus", "cloudflared", "nginx",
 		"mariadb", "mysql", "postgres", "redis", "mailpit", "vscode", "vscodium", "notepadpp", "heidisql", "dbeaver", "bruno", "hoppscotch"}
 )
 
@@ -441,14 +448,14 @@ const (
 	CatEditor   = "editor"
 	CatDBTool   = "dbtool"
 	CatMail     = "mail"
-	CatTool     = "tool"      // a program other programs run (Composer, the Vite+ CLI)
+	CatTool     = "tool"      // a program other programs run (Composer, the Vite+ CLI, cloudflared)
 	CatAPI      = "apiclient" // a desktop program to try an API (Bruno, Hoppscotch)
 )
 
 // KindCategory maps every runtime kind (except "other") to its category.
 var KindCategory = map[string]string{
 	"node": CatLanguage, "php": CatLanguage, "go": CatLanguage, "java": CatLanguage, "python": CatLanguage, "rust": CatLanguage,
-	"composer": CatTool, "viteplus": CatTool,
+	"composer": CatTool, "viteplus": CatTool, "cloudflared": CatTool,
 	"bruno": CatAPI, "hoppscotch": CatAPI,
 	"caddy": CatServer, "nginx": CatServer,
 	"mariadb": CatDatabase, "mysql": CatDatabase, "postgres": CatDatabase, "redis": CatDatabase,
@@ -470,7 +477,7 @@ var dataDirNames = map[string]string{
 	"vscode": "code", "vscodium": "codium", "notepadpp": "notepadpp", "heidisql": "heidisql", "dbeaver": "dbeaver",
 	"mariadb": "mariadb", "mysql": "mysql", "postgres": "postgres", "redis": "redis", "mailpit": "mailpit",
 	"php": "php", "node": "node", "go": "go", "python": "python", "composer": "composer", "rust": "rust", "viteplus": "vite-plus",
-	"bruno": "bruno", "hoppscotch": "hoppscotch",
+	"bruno": "bruno", "hoppscotch": "hoppscotch", "cloudflared": "cloudflared",
 }
 
 // DataDirName is the folder name of a kind's data inside the data folder

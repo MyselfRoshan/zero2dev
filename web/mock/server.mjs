@@ -44,6 +44,7 @@ const state = {
     trustLocalCA: false,
     downloadProxy: "",
     siteServer: "caddy",
+    hostsEnabled: false,
     theme: "system",
     accent: "#1677ff",
   },
@@ -88,6 +89,7 @@ const KINDS = [
   "rust",
   "composer",
   "viteplus",
+  "cloudflared",
   "nginx",
   "mariadb",
   "mysql",
@@ -118,6 +120,7 @@ function ext(kind, version, line, channel, source, o = {}) {
     composer: `https://getcomposer.org/download/${version}/composer.phar`,
     rust: "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe",
     viteplus: gh("voidzero-dev/vite-plus", "v" + version, "vp-x86_64-pc-windows-msvc.zip"),
+    cloudflared: gh("cloudflare/cloudflared", version, "cloudflared-windows-amd64.exe"),
     bruno: gh("usebruno/bruno", "v" + version, `bruno_${version}_x64_win.zip`),
     hoppscotch: gh("hoppscotch/releases", "v" + version + "-0", "Hoppscotch_Cloud_win_x64_portable.zip"),
     nginx: `https://nginx.org/download/nginx-${version}.zip`,
@@ -142,6 +145,7 @@ function ext(kind, version, line, channel, source, o = {}) {
     composer: "Composer",
     rust: "Rust",
     viteplus: "Vite+",
+    cloudflared: "cloudflared",
     bruno: "Bruno",
     hoppscotch: "Hoppscotch",
     nginx: "nginx",
@@ -180,6 +184,7 @@ function ext(kind, version, line, channel, source, o = {}) {
       composer: "composer.bat",
       rust: "cargo/bin/cargo.exe",
       viteplus: "vp.exe",
+      cloudflared: "cloudflared.exe",
       bruno: "Bruno.exe",
       hoppscotch: "hoppscotch-desktop.exe",
       nginx: "nginx.exe",
@@ -225,6 +230,7 @@ const BUILTIN = [
   ext("composer", "2.11.1", "2", "stable", "builtin"),
   ext("rust", "1.100.0", "", "stable", "builtin"),
   ext("viteplus", "1.6.0", "", "", "builtin"),
+  ext("cloudflared", "2026.12.0", "", "", "builtin"),
   ext("bruno", "4.3.0", "", "", "builtin"),
   ext("hoppscotch", "26.10.1", "", "", "builtin"),
   ext("nginx", "1.26.2", "1.26", "stable", "builtin"),
@@ -265,6 +271,7 @@ const SOURCES = {
   composer: "getcomposer.org",
   rust: "static.rust-lang.org",
   viteplus: "github.com/voidzero-dev/vite-plus",
+  cloudflared: "github.com/cloudflare/cloudflared",
   bruno: "github.com/usebruno/bruno",
   hoppscotch: "github.com/hoppscotch/releases",
   nginx: "nginx.org",
@@ -356,7 +363,8 @@ function newService(input) {
 }
 function siteView(s) {
   const port = s.https ? state.settings.proxyHttpsPort : state.settings.proxyHttpPort;
-  return { ...s, url: `${s.https ? "https" : "http"}://${s.domain}:${port}` };
+  const standard = s.https ? 443 : 80; // like sites.URL: the port the browser assumes is left out
+  return { ...s, url: `${s.https ? "https" : "http"}://${s.domain}${port === standard ? "" : ":" + port}` };
 }
 
 if (!EMPTY) {
@@ -471,6 +479,11 @@ function envResolvePath(p) {
 function envResolveVar(v) {
   if (v.source === "custom") return { value: v.value ?? "" };
   const rt = v.source === "default" ? envDefaultOf(v.kind) : state.runtimes.find((r) => r.id === v.runtimeId);
+  // like envreg.goFolderVar: GOBIN, GOPATH and GOCACHE of the default Go are Zero2Dev's Go folders
+  const goFolder = { GOBIN: "\\go\\path\\bin", GOPATH: "\\go\\path", GOCACHE: "\\go\\cache" }[
+    String(v.name).toUpperCase()
+  ];
+  if (rt && v.source === "default" && v.kind === "go" && goFolder) return { value: state.settings.homeDir + goFolder };
   if (rt) return { value: envRuntimeValue(rt) };
   return {
     value: "",
@@ -1103,7 +1116,7 @@ async function api(req, res, url) {
   }
   if (m === "GET" && p === "/api/status") {
     return send(res, 200, {
-      version: "0.0.6",
+      version: "0.0.7",
       uptimeSeconds: Math.floor((Date.now() - started) / 1000),
       os: THIS_PC.os,
       arch: THIS_PC.arch,
@@ -1296,6 +1309,14 @@ async function api(req, res, url) {
         while (svc.state === "stopping") await sleep(25);
         if (svc.state === "stopped") stopped.push(svc.id);
       }
+      // and its sites go off, like the daemon (one change, one site server restart)
+      let off = 0;
+      for (const site of state.sites)
+        if (pp.project.siteIds.includes(site.id) && site.enabled) {
+          site.enabled = false;
+          off++;
+        }
+      if (off) emit("sites.changed");
       return send(res, 200, { stopped: stopped.sort((a, b) => a.localeCompare(b)), failed: [] });
     }
     for (let t = 0; t <= 2; t++) {
@@ -1450,7 +1471,22 @@ async function api(req, res, url) {
     if (!isAbs(body.binary)) return fail(res, 400, "bad_request", "binary must be an absolute path");
     if (body.binary.includes("nonexistent")) return fail(res, 400, "bad_request", `${body.binary} does not exist`);
     const version = body.version || "1.0.0";
-    const kind = ["node", "php", "go", "java", "caddy", "nginx", "other"].includes(body.kind) ? body.kind : "other";
+    const kind = [
+      "node",
+      "php",
+      "go",
+      "java",
+      "python",
+      "rust",
+      "composer",
+      "viteplus",
+      "cloudflared",
+      "caddy",
+      "nginx",
+      "other",
+    ].includes(body.kind)
+      ? body.kind
+      : "other";
     const rt = {
       id: id("rt"),
       kind,
@@ -1587,14 +1623,12 @@ async function api(req, res, url) {
   }
 
   // sites
-  const suffixes = () =>
-    state.settings.domainSuffix
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .map((s) => s.replace(/^\./, ""));
+  // like sites.CheckDomain: a host name with any ending, but not an IP address
+  const domainOk = (d) =>
+    /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(d) && !/\.\d+$/.test(d);
   const validateSite = (b) => {
     if (!b || !b.name || !b.domain) return "name and domain are required";
-    if (!suffixes().some((s) => b.domain.endsWith("." + s))) return `domain must end with .${suffixes().join(" or .")}`;
+    if (!domainOk(b.domain)) return `domain "${b.domain}" is not a valid hostname`;
     if (b.type === "static" && !isAbs(b.root || "")) return "root must be an absolute path";
     if (b.type === "proxy" && !b.serviceId && !b.upstreamPort) return "proxy sites need serviceId or upstreamPort";
     if (b.type === "php" && !state.services.some((s) => s.id === b.serviceId && s.kind === "php"))
@@ -1602,6 +1636,129 @@ async function api(req, res, url) {
     return null;
   };
   const dupe = (b, self) => state.sites.some((s) => s !== self && s.domain === b.domain);
+  // Sharing a site through a Cloudflare quick tunnel, like internal/tunnel: it needs cloudflared and an enabled site
+  // (and a running site server when there is one), starts without an address and gets one a moment later; it ends
+  // on Stop, when the site goes off or is deleted.
+  state.tunnels ??= [];
+  const dropTunnel = (siteId) => {
+    const before = state.tunnels.length;
+    state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
+    if (state.tunnels.length !== before) emit("tunnel.changed");
+  };
+  if (p === "/api/tunnels" && m === "GET") return send(res, 200, state.tunnels);
+  if ((m2 = p.match(/^\/api\/sites\/([^/]+)\/share$/))) {
+    const site = state.sites.find((x) => x.id === m2[1]);
+    if (m === "DELETE") {
+      if (!state.tunnels.some((t) => t.siteId === m2[1]))
+        return fail(res, 404, "not_found", `site ${m2[1]} is not shared`);
+      dropTunnel(m2[1]);
+      return send(res, 204);
+    }
+    if (m === "POST") {
+      const hours = Number(body?.hours ?? 4) || 4;
+      if (hours < 1 || hours > 8) return fail(res, 400, "bad_request", "hours must be from 1 to 8");
+      if (!site) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
+      if (!site.enabled)
+        return fail(res, 409, "conflict", "Switch the site on first: a site that is off cannot be shared");
+      if (!state.runtimes.some((r) => r.kind === "cloudflared"))
+        return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
+      const caddy = state.services.find((s) => s.kind === "caddy");
+      if (caddy && caddy.state !== "running")
+        return fail(
+          res,
+          409,
+          "conflict",
+          "The site server is not running: start it on the Services page, then share the site",
+        );
+      const cur = state.tunnels.find((t) => t.siteId === site.id);
+      if (cur && cur.state !== "failed") return send(res, 200, cur);
+      state.tunnels = state.tunnels.filter((t) => t.siteId !== site.id);
+      const started = new Date();
+      const t = {
+        siteId: site.id,
+        domain: site.domain,
+        url: "",
+        state: "starting",
+        hours,
+        startedAt: started.toISOString(),
+        endsAt: new Date(started.getTime() + hours * 3600000).toISOString(),
+        ready: false,
+      };
+      state.tunnels.push(t);
+      emit("tunnel.changed");
+      // cloudflared prints the address first; this PC can look it up a moment later. A site whose domain starts with
+      // "slow-" plays a network whose DNS does not find it (the daemon reports the problem after ~45 s, here at once).
+      setTimeout(() => {
+        if (!state.tunnels.includes(t)) return;
+        t.state = "running";
+        t.url = `https://${site.domain.replace(/[^a-z0-9]+/g, "-")}-demo.trycloudflare.com`;
+        emit("tunnel.changed");
+        setTimeout(() => {
+          if (!state.tunnels.includes(t)) return;
+          if (site.domain.startsWith("slow-")) t.problem = "lookup: no such host";
+          else t.ready = true;
+          emit("tunnel.changed");
+        }, 900);
+      }, 600);
+      return send(res, 200, t);
+    }
+  }
+  // The Windows hosts file, like internal/hosts: the user turns it on (one prompt in Windows), then the enabled
+  // sites that are not *.localhost are kept in a block of it; Undo takes the block and the access back.
+  const hostsWanted = () =>
+    state.sites
+      .filter((s) => s.enabled && !/(^|\.)localhost$/.test(s.domain))
+      .map((s) => s.domain)
+      .sort((a, b) => a.localeCompare(b));
+  const hostsStatus = () => ({
+    supported: true,
+    enabled: !!state.settings.hostsEnabled,
+    writable: !!state.hostsAccess,
+    path: "C:\\Windows\\System32\\drivers\\etc\\hosts",
+    wanted: hostsWanted(),
+    entries: state.settings.hostsEnabled ? hostsWanted() : [],
+    backup: state.hostsBackup ? state.settings.homeDir + "\\config\\hosts.backup" : "",
+  });
+  if (p === "/api/hosts" && m === "GET") return send(res, 200, hostsStatus());
+  if (p === "/api/hosts/enable" && m === "POST") {
+    state.hostsAccess = true;
+    state.hostsBackup = true;
+    state.settings.hostsEnabled = true;
+    emit("hosts.changed");
+    return send(res, 200, hostsStatus());
+  }
+  if (p === "/api/hosts/disable" && m === "POST") {
+    state.settings.hostsEnabled = false;
+    state.hostsAccess = false;
+    emit("hosts.changed");
+    return send(res, 200, hostsStatus());
+  }
+  if (p === "/api/sites/ports" && m === "GET") {
+    // Like GET /api/sites/ports: the first look at port 80 finds IIS (as on many PCs); a second one
+    // finds it stopped. Every other port is free.
+    const q = new URL(req.url, "http://x").searchParams;
+    const http = Number(q.get("http") || state.settings.proxyHttpPort);
+    const https = Number(q.get("https") || state.settings.proxyHttpsPort);
+    if (![http, https].every((n) => Number.isInteger(n) && n >= 1 && n <= 65535) || http === https)
+      return fail(res, 400, "bad_request", "ports must be different numbers from 1 to 65535");
+    state.portChecks = (state.portChecks ?? 0) + (http === 80 ? 1 : 0);
+    const iis = http === 80 && state.portChecks === 1;
+    const rep = (port, blocked) => ({
+      port,
+      free: !blocked,
+      usable: !blocked,
+      reserved: false,
+      holders: blocked ? [{ pid: 4, name: "Internet Information Services (IIS)", program: "System", ours: false }] : [],
+      advice: blocked
+        ? [
+            "Internet Information Services (IIS) holds port " + port + ".",
+            'Stop it in Windows\' Services ("World Wide Web Publishing Service"), or in a command prompt started as administrator: `net stop w3svc`.',
+          ]
+        : [],
+    });
+    const ports = [rep(http, iis), rep(https, false)];
+    return send(res, 200, { ports, ready: ports.every((x) => x.usable) });
+  }
   if (p === "/api/sites") {
     if (m === "GET") return send(res, 200, state.sites.map(siteView));
     if (m === "POST") {
@@ -1628,6 +1785,7 @@ async function api(req, res, url) {
     const s = state.sites.find((x) => x.id === m2[1]);
     if (!s) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
     s.enabled = m2[2] === "enable";
+    if (!s.enabled) dropTunnel(s.id);
     emit("sites.changed");
     return send(res, 200, siteView(s));
   }
@@ -1653,6 +1811,7 @@ async function api(req, res, url) {
     }
     if (m === "DELETE") {
       state.sites = state.sites.filter((x) => x !== s);
+      dropTunnel(s.id);
       emit("sites.changed");
       return send(res, 204);
     }

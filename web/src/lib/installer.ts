@@ -60,6 +60,7 @@ export const DATA_DIR_NAMES: Record<string, string> = {
   composer: "composer",
   rust: "rust",
   viteplus: "vite-plus",
+  cloudflared: "cloudflared",
   bruno: "bruno",
   hoppscotch: "hoppscotch",
 };

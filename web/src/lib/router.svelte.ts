@@ -89,7 +89,13 @@ export function navigate(path: string): void {
 
 /** True when the hash carries `?new` (used by quick links); the flag is removed after reading. */
 export function consumeNewFlag(): boolean {
-  if (!/\?new\b/.test(location.hash)) return false;
-  history.replaceState(null, "", location.pathname + location.search + location.hash.replace(/\?new\b/, ""));
+  return consumeFlag("new");
+}
+
+/** The same for any flag: `#/sites?addresses` opens the address settings. */
+export function consumeFlag(name: string): boolean {
+  const flag = new RegExp("\\?" + name + "\\b");
+  if (!flag.test(location.hash)) return false;
+  history.replaceState(null, "", location.pathname + location.search + location.hash.replace(flag, ""));
   return true;
 }

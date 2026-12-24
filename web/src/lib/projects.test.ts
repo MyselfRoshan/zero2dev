@@ -59,6 +59,13 @@ describe("projectStatus", () => {
     expect(st.canStop).toBe(true);
   });
 
+  it("offers Stop for a site that is on even when no service runs (Stop switches the sites off)", () => {
+    const st = projectStatus({ serviceIds: ["b"], siteIds: ["s1"] }, services, sites);
+    expect(st.state).toBe("stopped");
+    expect(st.canStop).toBe(true);
+    expect(projectStatus({ serviceIds: ["b"], siteIds: ["s2"] }, services, sites).canStop).toBe(false);
+  });
+
   it("has nothing to start for an empty project", () => {
     const st = projectStatus({ serviceIds: [], siteIds: [] }, services, sites);
     expect(st.canStart).toBe(false);

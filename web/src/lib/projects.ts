@@ -17,7 +17,7 @@ export interface ProjectStatus {
   state: ProjectState;
   /** Start has something to do: a service is not active, or a site is off. */
   canStart: boolean;
-  /** Stop has something to do: a service is running or starting. */
+  /** Stop has something to do: a service is running or starting, or a site is on (Stop switches the sites off). */
   canStop: boolean;
 }
 
@@ -47,7 +47,7 @@ export function projectStatus(
     sitesOn,
     state,
     canStart: active < members.length || sitesOn < own.length,
-    canStop: active > 0,
+    canStop: active > 0 || sitesOn > 0,
   };
 }
 

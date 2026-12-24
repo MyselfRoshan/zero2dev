@@ -534,7 +534,7 @@ func TestSitesAndSettingsAPI(t *testing.T) {
 		t.Fatalf("%d %+v", resp.StatusCode, site)
 	}
 	e.errCode("POST", "/api/sites", map[string]any{"name": "Dup", "domain": "docs.localhost", "type": "proxy", "upstreamPort": 3000}, 409)
-	e.errCode("POST", "/api/sites", map[string]any{"name": "Bad", "domain": "evil.com", "type": "proxy", "upstreamPort": 3000}, 400)
+	e.errCode("POST", "/api/sites", map[string]any{"name": "Bad", "domain": "10.0.0.1", "type": "proxy", "upstreamPort": 3000}, 400)
 	e.errCode("POST", "/api/sites", map[string]any{"name": "X", "domain": "x.localhost", "type": "static", "root": root, "extra": 1}, 400)
 	cf, _ := os.ReadFile(filepath.Join(e.home, "config", "Caddyfile"))
 	if !strings.Contains(string(cf), "http://docs.localhost:8080 {") || !strings.Contains(string(cf), "root * "+root) {

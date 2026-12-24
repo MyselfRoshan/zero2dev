@@ -21,7 +21,7 @@
   const FIXES = [
     { q: "A service says the port is already in use", a: "Another program (or another service) uses that port. Stop it, or give the service a different port in its settings." },
     { q: "Downloads fail on a company network", a: "Set the download proxy under Settings > Downloads. Zero2Dev does not read the Windows proxy setting. Or download the file in your browser and use Import it on the runtime's row." },
-    { q: "The browser warns about an HTTPS site", a: "The local certificate is not trusted yet. Switch on trust under Settings > HTTPS, or import the certificate shown there into Windows yourself." },
+    { q: "The browser warns about an HTTPS site", a: "The local certificate is not trusted yet. Switch on trust on the Sites page under Address settings > Advanced, or import the certificate shown there into Windows yourself." },
     { q: "An import or a change broke the database", a: "If you took a snapshot first (Zero2Dev offers one before an import or a reset), restore it from the service's Snapshots box or the project's Snapshots page." },
     { q: "I cloned a project that has a zero2dev.json", a: "Open Projects, press Import project and choose the cloned folder, then press Check. It shows what would be installed and created. Press Import when the list looks right. Ports and domains may change if yours are taken, and secrets have to be set again." },
     { q: "PHP will not start", a: "PHP for Windows needs the Microsoft Visual C++ Redistributable (x64). Install it from Microsoft, then start the service again." },

@@ -34,7 +34,8 @@
     type Change,
     type RowStatus,
   } from "../lib/environment";
-  import { attempt, envSignal, errMessage, lists, toast } from "../lib/store.svelte";
+  import { app, attempt, envSignal, errMessage, lists, toast } from "../lib/store.svelte";
+  import { cmdActivateLine, psActivateLine, shimsDir } from "../lib/shims";
   import type { EnvConfig, EnvPath, EnvVar, Environment } from "../lib/types";
   import ConfirmDialog from "../ui/ConfirmDialog.svelte";
   import EnvReviewBar from "../ui/EnvReviewBar.svelte";
@@ -59,8 +60,13 @@
   let confirmUndo = $state(false);
 
   const rts = $derived(lists.runtimes);
+  const hasVitePlus = $derived(rts.some((r) => r.kind === "viteplus"));
   const report = $derived(saved?.report);
   const supported = $derived(report?.supported ?? true);
+  const dataDir = $derived(app.status?.homeDir ?? app.settings?.homeDir ?? "");
+  const shimsFolder = $derived(report?.shimsDir || (dataDir ? shimsDir(dataDir) : "<data folder>\\shims"));
+  const cmdLine = $derived(cmdActivateLine(dataDir || "<data folder>"));
+  const psLine = $derived(psActivateLine(dataDir || "<data folder>"));
   const savedPath = $derived(new Map((saved?.config.path ?? []).map((p) => [p.id, p])));
   const savedVars = $derived(new Map((saved?.config.vars ?? []).map((v) => [v.id, v])));
   const pathSt = $derived(new Map((report?.path ?? []).map((p) => [p.id, p])));
@@ -255,7 +261,7 @@
     {#if !supported}
       <div class="notice warn" data-testid="env-unsupported">
         <Icon name="alert" />
-        <span>This system is not Windows, so the user environment cannot be changed here. You can still use the activate scripts in Settings, Command line.</span>
+        <span>This system is not Windows, so the user environment cannot be changed here. You can still use the activate scripts in the card "In one terminal, once".</span>
       </div>
     {/if}
     {#if report.error}
@@ -302,6 +308,35 @@
       </section>
     {/if}
 
+    <section class="section-card" aria-labelledby="env-term-h" data-testid="cli-section">
+      <header>
+        <h2 id="env-term-h">In one terminal, once</h2>
+        <p>Use the default runtimes in a single terminal window without changing anything in Windows. Close the window and it is over.</p>
+      </header>
+      <div class="body">
+        <div class="field">
+          <span class="label" id="shims-l">Shims folder</span>
+          <div class="row">
+            <code class="dir grow" aria-labelledby="shims-l" data-testid="shims-dir">{shimsFolder}</code>
+            <button class="btn sm" type="button" onclick={() => copy(shimsFolder)}><Icon name="copy" size={14} /> Copy</button>
+          </div>
+          <span class="hint">One small <code>.cmd</code> per command, pointing at the default runtime of each kind. They are rewritten when you install, remove or Make default a runtime.</span>
+        </div>
+        <div class="field">
+          <span class="label" id="act-l">Run one of these lines in the terminal</span>
+          <div class="row">
+            <code class="dir grow" aria-labelledby="act-l" data-testid="activate-cmd">{cmdLine}</code>
+            <button class="btn sm" type="button" onclick={() => copy(cmdLine)}><Icon name="copy" size={14} /> Copy</button>
+          </div>
+          <div class="row">
+            <code class="dir grow" data-testid="activate-ps1">{psLine}</code>
+            <button class="btn sm" type="button" onclick={() => copy(psLine)}><Icon name="copy" size={14} /> Copy</button>
+          </div>
+          <span class="hint">The first line is for Command Prompt, the second for PowerShell. They put the default runtimes first on PATH and set <code>JAVA_HOME</code> and <code>GOROOT</code> for that terminal only. If PowerShell blocks the script, run <code>Set-ExecutionPolicy -Scope Process Bypass</code> first.</span>
+        </div>
+      </div>
+    </section>
+
     <form id="env-form" class="stack" onsubmit={apply} novalidate>
       <section class="section-card" aria-labelledby="env-path-h" data-testid="env-path-card">
         <header>
@@ -333,6 +368,20 @@
                     {#if cmds.length}
                       <span class="hint cmds">Gives you {#each cmds as c (c)}<code class="chip-code">{c}</code>{/each}</span>
                     {/if}
+                    {#if p.source === "shims" && (hasVitePlus || draft.nodeFrom === "viteplus")}
+                      <fieldset class="node-from" data-testid="env-node-from">
+                        <legend>Vite+ is installed. <b>node</b>, <b>npm</b> and <b>npx</b> in a terminal come from:</legend>
+                        <label class="opt" class:on={(draft.nodeFrom || "zero2dev") === "zero2dev"}>
+                          <input type="radio" name="env-node-from" value="zero2dev" checked={(draft.nodeFrom || "zero2dev") === "zero2dev"} onchange={() => (draft.nodeFrom = "zero2dev")} />
+                          <span><b>Zero2Dev's Node</b><span class="muted small">The default Node runtime you installed here. Recommended.</span></span>
+                        </label>
+                        <label class="opt" class:on={draft.nodeFrom === "viteplus"}>
+                          <input type="radio" name="env-node-from" value="viteplus" checked={draft.nodeFrom === "viteplus"} onchange={() => (draft.nodeFrom = "viteplus")} />
+                          <span><b>Vite+'s Node</b><span class="muted small">The version each project pins (<code>.node-version</code> and the others), downloaded when needed.</span></span>
+                        </label>
+                        <span class="hint">Vite+'s other commands (<code class="chip-code">vp</code>, <code class="chip-code">pnpm</code>, <code class="chip-code">yarn</code>, <code class="chip-code">bun</code>) are always its own. Vite+'s Node also fills in when Zero2Dev has none.</span>
+                      </fieldset>
+                    {/if}
                     {#if shadow}<span class="hint shadow" data-testid="env-shadow"><Icon name="info" size={14} /> {shadowText(shadow)}</span>{/if}
                     {@render status(s, p.id)}
                   </div>
@@ -345,21 +394,6 @@
               {/each}
             </ol>
           {/if}
-
-          <div class="field node-from" data-testid="env-node-from">
-            <label for="env-node-from-select">node, npm and npx in a terminal come from</label>
-            <select
-              id="env-node-from-select"
-              value={draft.nodeFrom || "zero2dev"}
-              onchange={(e) => (draft.nodeFrom = e.currentTarget.value === "viteplus" ? "viteplus" : "zero2dev")}
-            >
-              <option value="zero2dev">Zero2Dev's Node (the default runtime)</option>
-              <option value="viteplus">Vite+'s Node (the version each project pins)</option>
-            </select>
-            <span class="hint"
-              >This only matters for the Zero2Dev shims folder. Vite+'s other commands (<code class="chip-code">vp</code>, <code class="chip-code">pnpm</code>, <code class="chip-code">yarn</code>, <code class="chip-code">bun</code>) are always its own once Vite+ is installed; Vite+'s Node also fills in when Zero2Dev has none.</span
-            >
-          </div>
 
           {#if adding === "runtime"}
             <div class="panel" role="group" aria-labelledby="env-add-rt-h" data-testid="env-add-runtime">
@@ -418,7 +452,7 @@
           {:else}
             <ul class="items">
               {#each draft.vars as v (v.id)}
-                {@const value = varValue(v, varSt.get(v.id), rts)}
+                {@const value = varValue(v, varSt.get(v.id), rts, dataDir)}
                 {@const s = varStatus(v, savedVars.get(v.id), varSt.get(v.id), value, supported)}
                 <li class="item" class:off={!v.enabled} data-testid="env-var-row" data-item={v.id} data-name={v.name}>
                   <input type="checkbox" role="switch" class="switch" bind:checked={v.enabled} aria-label="Set {v.name}" aria-describedby="st-{v.id}" />
@@ -481,6 +515,28 @@
 {/if}
 
 <style>
+  .node-from {
+    display: grid;
+    gap: 6px;
+    margin: 6px 0 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+  }
+  .node-from legend {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  .node-from .opt {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    cursor: pointer;
+  }
+  .node-from .opt span {
+    display: grid;
+  }
   .stack {
     display: grid;
     gap: 16px;

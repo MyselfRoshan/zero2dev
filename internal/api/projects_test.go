@@ -110,10 +110,13 @@ func TestProjectStartEnablesSitesAndStartsMembers(t *testing.T) {
 	}
 }
 
+// Stop is the opposite of Start: the services stop and the project's sites go off. Another project's
+// sites, other services and the site server are not touched.
 func TestProjectStopStopsOnlyMembers(t *testing.T) {
 	e := newEnv(t)
 	a, b, other := helperService(t, e, 0), helperService(t, e, 0), helperService(t, e, 0)
 	s := e.newSite(t, "keep", true)
+	outside := e.newSite(t, "outside", true) // not in the project
 	prj := e.newProject(t, "Pair", []string{a.ID, b.ID}, []string{s.ID})
 	for _, sv := range []model.Service{a, b, other} {
 		if resp := e.do("POST", "/api/services/"+sv.ID+"/start", nil, nil); resp.StatusCode != 202 {
@@ -138,8 +141,11 @@ func TestProjectStopStopsOnlyMembers(t *testing.T) {
 	if st := e.stateOf(other.ID); st != "running" {
 		t.Fatalf("a service outside the project must keep running, got %s", st)
 	}
-	if !e.siteEnabled(s.ID) {
-		t.Fatal("stopping a project must not disable its sites")
+	if e.siteEnabled(s.ID) {
+		t.Fatal("stopping a project switches its sites off, as starting it switched them on")
+	}
+	if !e.siteEnabled(outside.ID) {
+		t.Fatal("a site outside the project stays on")
 	}
 
 	// nothing running any more: an empty report, not an error

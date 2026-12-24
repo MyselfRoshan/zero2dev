@@ -252,7 +252,7 @@ Log lines are broadcast to every connected client (the UI filters by `serviceId`
 - **Detect**: version commands differ per tool (`go version`, `caddy version`, `java -version`, `nginx -v`, `--version` otherwise). nginx is reported with `kind: "other"` plus an extra `name: "nginx"` field. Unparseable versions are reported as `"unknown"`.
 - **Settings PUT**: every field is optional (missing = unchanged); `apiPort`/`homeDir` are accepted and ignored. Proxy ports must be 1-65535, differ from each other and from the API port.
 - **Site on/off** (0.0.2): `POST /api/sites/{id}/enable` and `POST /api/sites/{id}/disable` (no body) -> `200 SiteView`, `404` for an unknown id. Only `enabled` changes; the site is not validated again, so a site whose folder or service went away can still be switched off. Both configs are regenerated and the running site server restarts, as for any site change.
-- **Sites**: `enabled` defaults to `true` when omitted. Allowed domain suffixes are the configured `domainSuffix`, `localhost` and `test`. A proxy site whose service was deleted or has port 0 is left out of the Caddyfile (the site record stays). Service create/update/delete regenerates the Caddyfile because upstream ports may change. A static root containing spaces is written quoted; roots containing quotes, braces or control characters are rejected.
+- **Sites**: `enabled` defaults to `true` when omitted. A domain is any host name of at least two labels (lowercase letters, digits, hyphens) whose last label is not all digits; `domainSuffix` is only the ending the dashboard suggests for a new site. A proxy site whose service was deleted or has port 0 is left out of the Caddyfile (the site record stays). Service create/update/delete regenerates the Caddyfile because upstream ports may change. A static root containing spaces is written quoted; roots containing quotes, braces or control characters are rejected.
 - **Services**: `startedAt` is non-null only while the process is active. `POST .../restart` stops (waiting up to grace + 3 s) and starts before answering. `PUT` is refused with `409` in `starting|running|stopping` (allowed in `failed`/`stopped`). Unknown `/api/...` paths return `404 not_found`; non-GET to static paths return 405 with code `bad_request`.
 - **Logs**: the file format is `<ts>\t<stream>\t<text>` per line; on daemon start the last 2000 lines are reloaded from the file so the UI still shows history. Lines over 16 KB are truncated.
 - **CORS**: `OPTIONS` preflight from `ZERO2DEV_DEV_ORIGIN` is answered with `204` without a token (preflights carry no credentials); every other `OPTIONS` goes through the normal checks.
@@ -852,7 +852,7 @@ IDs have the prefix `prj_`. `ProjectInput` is `{ "name", "serviceIds", "siteIds"
   - The daemon's sequence is that list, except that a member moves down to just after the last member it needs (`dependsOn` and `databaseId`, transitively, also through services that are not members). Members in a dependency loop keep their list order.
   - Start goes through the sequence one member at a time. Each one is awaited until it is `running`, has failed, or `HealthTimeout` has passed, before the next starts. Its inactive dependencies start before it as usual.
   - A failed member does not fail the members after it, unless they need it. In that case they are reported as `"waits for <name>"`. The site server is not part of the sequence and starts in the first wave.
-- **Stop** (`POST /api/services/stop-all?project=<id>`): stops the project's services only, one at a time in the reverse of the start sequence. Sites, the site server and every other service keep running.
+- **Stop** (`POST /api/services/stop-all?project=<id>`): stops the project's services one at a time in the reverse of the start sequence and switches the project's sites off (one change, one site server restart; a failure is a `failed` entry named `Sites`). The site server and every other service keep running.
 - Event: `projects.changed` (data `{}`) after create, update and delete.
 
 ### Switching all sites
@@ -897,7 +897,6 @@ The environment of the child process, **later entries win**:
 
 1. The daemon's own environment, with the runtime's folder put first on `PATH` (as before).
 2. `JAVA_HOME` (Java) or `GOROOT` (Go), when the service runs on a runtime Zero2Dev installed or registered: the folder two levels above the binary (`<home>\bin\java.exe` gives `<home>`). Other kinds get nothing.
-   **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
    **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
 3. The kind's own variables from its settings (`NODE_ENV`, `npm_config_cache` ...).
 4. The database variables of `databaseId`.
@@ -958,12 +957,9 @@ The runtimes Zero2Dev installed are not on your Windows `PATH`. Zero2Dev offers 
 
 - Each command is a `<name>.cmd` that runs the tool of the default runtime with the arguments it gets. For `node`, `php`, `java` and `go` the tool is the runtime's own binary; the other commands are looked for next to it and only get a shim when the file exists. Databases get their client tools only, never the server.
 - Where two kinds offer the same command (`mysql`), the first in the order Node, PHP, Java, Go, MySQL, MariaDB, PostgreSQL, Redis wins.
-- Java and Go shims set `JAVA_HOME` / `GOROOT` for that one run only; the Go shims also set `GOPATH=<home>\go\path`.
+- Java and Go shims set `JAVA_HOME` / `GOROOT` for that one run only; the Go shims also set `GOPATH=<home>\go\path` and `GOCACHE=<home>\go\cache`. Without `GOCACHE` the build cache of `go build`, `go run` and `go test` is `%LOCALAPPDATA%\go-build` (checked: a `go.cmd` that set only `GOPATH` filled the user profile). `GOENV` is not set: the user's own `go env -w` file stays in use in a terminal.
 - Every `.exe` in `<home>\go\path\bin` and in Go's default bin folder (what `go install` built: `air`, `dlv`, `gopls`) gets a shim `<name>.cmd` that runs it, unless a runtime's shim or Zero2Dev's own folder has the name. They are written by the same refresh as the others, and by **Apply** on the Environment page.
-- `activate.cmd`, `activate.ps1` and `activate.sh` put the runtimes' folders first on `PATH` and set `JAVA_HOME` / `GOROOT` **for the terminal they run in**. With a Go runtime they also set `GOPATH` and put `<home>\go\path\bin` (and Go's default bin folder when it exists) on `PATH`, so a tool installed after the last refresh works there at once. Use `call "<home>\shims\activate.cmd"` in Command Prompt, `. '<home>\shims\activate.ps1'` in PowerShell and `. <home>/shims/activate.sh` in Git Bash.
-- Java and Go shims set `JAVA_HOME` / `GOROOT` for that one run only; the Go shims also set `GOPATH=<home>\go\path`.
-- Every `.exe` in `<home>\go\path\bin` and in Go's default bin folder (what `go install` built: `air`, `dlv`, `gopls`) gets a shim `<name>.cmd` that runs it, unless a runtime's shim or Zero2Dev's own folder has the name. They are written by the same refresh as the others, and by **Apply** on the Environment page.
-- `activate.cmd`, `activate.ps1` and `activate.sh` put the runtimes' folders first on `PATH` and set `JAVA_HOME` / `GOROOT` **for the terminal they run in**. With a Go runtime they also set `GOPATH` and put `<home>\go\path\bin` (and Go's default bin folder when it exists) on `PATH`, so a tool installed after the last refresh works there at once. Use `call "<home>\shims\activate.cmd"` in Command Prompt, `. '<home>\shims\activate.ps1'` in PowerShell and `. <home>/shims/activate.sh` in Git Bash.
+- `activate.cmd`, `activate.ps1` and `activate.sh` put the runtimes' folders first on `PATH` and set `JAVA_HOME` / `GOROOT` **for the terminal they run in**. With a Go runtime they also set `GOCACHE` and `GOPATH` and put `<home>\go\path\bin` (and Go's default bin folder when it exists) on `PATH`, so a tool installed after the last refresh works there at once. Use `call "<home>\shims\activate.cmd"` in Command Prompt, `. '<home>\shims\activate.ps1'` in PowerShell and `. <home>/shims/activate.sh` in Git Bash.
 
 ### The Environment (folders and variables, one by one)
 
@@ -1007,7 +1003,7 @@ Which folders go on your Windows user `PATH` and which user variables get set is
 
 | `source` | The value is | Fields |
 | --- | --- | --- |
-| `default` | the install folder of the **default** version of a kind (`JAVA_HOME` style for Java and Go, the program's folder for the others). It moves with **Make default** | `kind`: `node`, `php`, `java`, `go`, `mysql`, `mariadb`, `postgres` or `redis` |
+| `default` | the install folder of the **default** version of a kind (`JAVA_HOME` style for Java and Go, the program's folder for the others). A variable of kind `go` named `GOBIN`, `GOPATH` or `GOCACHE` stands for Zero2Dev's own Go folder of that name instead: `<home>\go\path\bin` (where `go install` puts programs), `<home>\go\path` and `<home>\go\cache`. It moves with **Make default** | `kind`: `node`, `php`, `java`, `go`, `mysql`, `mariadb`, `postgres` or `redis` |
 | `runtime` | the same, for one version you pick | `runtimeId` |
 | `custom` | a value you type (at most 2000 characters) | `value` |
 
@@ -1882,3 +1878,79 @@ What `internal/projectfile` does where the contract above leaves it open.
   - `job.done` carries `projectId` and `path`, the project's folder (the folder of the file), as New project does.
   - A failure (a failed install, a folder that disappeared, a port search that found nothing) leaves no service, site or project; the job's `error` ends with `Nothing was created.`. A runtime that was installed stays installed. Each created service gets the system log line `created from <file>`.
 - **Not verified here:** all of this ran against temp folders and fakes. Not tried: the real installer, the Save as and Open dialogs, a real site server regenerate, and an import of a file written on another PC.
+
+## Amendment: 0.0.7 (real domains and sharing)
+
+### Ports 80 and 443
+
+**`GET /api/sites/ports`** says whether the site server can use two ports and, if not, why. It changes nothing. `?http=` and `?https=` ask about other ports than the current settings (the Address settings dialog asks about `80` and `443` before it saves them); each is 1-65535 and the two must differ, else `400 bad_request`.
+
+```json
+{
+  "ports": [
+    { "port": 80, "free": false, "usable": false, "reserved": false,
+      "holders": [ { "pid": 4, "name": "Internet Information Services (IIS)", "program": "System", "ours": false } ],
+      "advice": [ "Internet Information Services (IIS) holds port 80.", "Stop it in Windows' Services ..." ] },
+    { "port": 443, "free": true, "usable": true, "reserved": false, "holders": [], "advice": [] }
+  ],
+  "ready": false
+}
+```
+
+- The first report is the http port, the second the https port. `free`: nothing listens on it and it can be opened on `0.0.0.0` and `127.0.0.1`. `usable`: free, **or** held only by Zero2Dev's own site server (a running Caddy or nginx service, or a `caddy.exe`/`nginx.exe` started from the runtimes folder: nginx has worker processes of its own). `ready` is true when both are usable.
+- `reserved`: nothing listens on it but Windows keeps it back (an excluded port range, from `netsh int ipv4 show excludedportrange protocol=tcp`; Hyper-V and Docker make them).
+- `holders`: one entry per process that listens on the port (IPv4 and IPv6, from `GetExtendedTcpTable`), with `name` (friendly: Apache, nginx, "Internet Information Services (IIS)", "Windows' HTTP service (http.sys)" for process 4), the program file name and full path when Windows lets Zero2Dev read them (a protected service has none: "a program Windows does not let us name"), and `ours`.
+- `advice` is plain text for the user. Zero2Dev never stops an IIS service or a program itself (that needs administrator rights); it names the command to copy.
+- Off Windows only the bind test is available (`holders` is empty).
+- `PUT /api/settings` is unchanged: the proxy ports are accepted when they are 1-65535 and different from each other and from the API port. A site on port 80 (http) or 443 (https) gets a `url` without the port (`http://shop.localhost`).
+- Starting a service whose port is taken answers `409 conflict`: `port 3000 is already in use (held by Node.js, process 4321)`; the part in brackets is left out when nothing can be named.
+- **Not verified here:** the answers for IIS, http.sys and a reserved range were built from the documented table layouts and `netsh` output with fakes; on the real PC checked: the listener table, process names and free ports (a real listener of the test process is named, ports 80 and 443 were free). IIS and a reserved range need a real desktop that has them.
+
+### Domains in the hosts file
+
+Zero2Dev can keep the domains of its sites that do not end in `.localhost` in the Windows hosts file (`%SystemRoot%\System32\drivers\etc\hosts`), because a browser opens `*.localhost` by itself but needs a hosts line for `shop.test`. It is **off by default**; the setting is `hostsEnabled` in `GET /api/settings` (**read-only there**: `PUT /api/settings` accepts the field because the page echoes the whole object and ignores it).
+
+| Method | Path | Answer |
+| --- | --- | --- |
+| GET | `/api/hosts` | `Status` |
+| POST | `/api/hosts/enable` | `Status`. The user gets write access to the hosts file (**one Windows administrator prompt**, skipped when the access is already there), the setting turns on, the block is written. `409` with the reason when the prompt was refused or Windows did not give access: nothing changed |
+| POST | `/api/hosts/disable` | `Status`. The undo: the block leaves the file, the setting turns off, the access is taken back (another prompt). `409` when that last step failed (the lines are gone and the setting is off anyway; the message says so) |
+
+`501 not_supported` when the build has no manager. Off Windows `supported` is false and `enable` is `409`.
+
+```json
+{ "supported": true, "enabled": true, "writable": true,
+  "path": "C:\\Windows\\System32\\drivers\\etc\\hosts",
+  "wanted": ["api.shop.test", "shop.test"], "entries": ["api.shop.test", "shop.test"],
+  "backup": "D:\\zero2dev\\data\\config\\hosts.backup", "problem": "" }
+```
+
+- `wanted`: the domains the block should hold now: the **enabled** sites whose domain does not end in `.localhost`, lower case, sorted, well-formed host names only. `entries`: the domains in the block now. `writable`: Zero2Dev may change the file now (true only after `enable`). `backup`: the file as it was before Zero2Dev's first change (`<data>\config\hosts.backup`, made once), or "". `problem`: why the last sync could not write ("" when it could).
+- **The block** is between the lines `# >>> Zero2Dev (managed block, do not edit between the markers) >>>` and `# <<< Zero2Dev <<<`, one `127.0.0.1 <domain>` line each. It goes at the end of the file; the line endings (CRLF or LF) and a byte order mark of the file are kept; nothing outside the block is read as anything but "kept". A start line without an end line is **never** touched: nothing is changed and the `problem` says so.
+- **Sync** (`hosts.Manager.Sync`) runs at the daemon start and after every site config change (`sites.Manager.Regenerate`, so on every site and settings change). It writes only when the content would change. A failure never fails the site change; it is shown in `problem`.
+- **How the permission works.** `enable` runs `icacls.exe "<hosts>" /grant *<SID>:(M)` elevated through `ShellExecuteEx` with the verb `runas`; `<SID>` is the security id of the current user (from the process token). It adds one entry to the access list of that one file; the folder and Zero2Dev's own rights are not changed. `disable` runs `icacls.exe "<hosts>" /remove:g *<SID>`. The file is written in place (the folder cannot be written without administrator rights, so no temporary file and rename); the old content is put back when a write fails.
+- Event `hosts.changed` (no data) after `enable` and `disable`.
+- **Not verified here:** the administrator prompt, the access-list change on the real file and a browser opening `http://shop.test` need a real desktop. Checked on this PC: the file path, reading it, the user's SID and that it is not writable without the grant.
+
+### Share a site (Cloudflare quick tunnels)
+
+A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick tunnel*: no account, a new `https://<words>.trycloudflare.com` address each time). A tunnel is **not stored**: it lives in the daemon and ends after its hours, on `DELETE`, when its site is switched off or deleted, and when the daemon stops (the program runs hidden in a Windows job object that is closed with the daemon, so it ends even when the daemon is killed).
+
+| Method | Path | Body | Answer |
+| --- | --- | --- | --- |
+| GET | `/api/tunnels` | none | `[Tunnel]`, by domain |
+| POST | `/api/sites/{id}/share` | `{ "hours": 4 }` (1-8; absent or 0 means 4) | `200 Tunnel`. A site that is already shared answers with its tunnel and starts nothing |
+| DELETE | `/api/sites/{id}/share` | none | `204`; `404` when the site is not shared |
+
+```json
+{ "siteId": "site_1a2b", "domain": "shop.localhost", "url": "https://quiet-river-1234.trycloudflare.com",
+  "state": "running", "ready": true, "hours": 4, "startedAt": "2026-12-01T10:00:00Z", "endsAt": "2026-12-01T14:00:00Z" }
+```
+
+- `state`: `starting` (cloudflared runs, no address yet; `url` is ""), `running` (the address is known) or `failed` (`error` says why: cloudflared ended by itself, with its last lines, or gave no address within 60 seconds). A failed tunnel stays listed until `DELETE` or a new `POST`. Every change publishes `tunnel.changed` (no data).
+- `ready` and `problem`: cloudflared prints the address a moment before the name can be looked up (its banner says *it may take some time to be reachable*), and a browser that asks too early gets *Server Not Found*. So the daemon looks the name up itself, with the system resolver the browser uses, 3 seconds apart: `ready` is `false` until the look-up works and `true` from then on. After 15 failed tries (about 45 seconds) `problem` carries the resolver's own message (for example `lookup x.trycloudflare.com: no such host`) and the tries slow down to every 10 seconds; `problem` goes away when the look-up works. A client should offer the address only when `ready` is `true`. The check is the name only: no request goes through the tunnel to the site. What it saw is also written to `<data>\logs\cloudflared.log` (lines that start with `zero2dev:`).
+- Errors: `400` hours outside 1-8; `404` unknown site; `409` the site is off (*Switch the site on first*), no `cloudflared` runtime is installed (*Install cloudflared on the Runtimes page first*), the site server is not running, or cloudflared could not be started; `501` when the build has no manager.
+- **Command line.** http site: `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<proxyHttpPort> --http-host-header <domain>`. https site: `... --url https://127.0.0.1:<proxyHttpsPort> --no-tls-verify --origin-server-name <domain> --http-host-header <domain>`. The site server picks the site by the Host header, and cloudflared would otherwise pass on the public `*.trycloudflare.com` name (nginx and Caddy then answer their default server, a 404), so the domain is the Host header for http and https alike; an https site also gets it as the certificate name (the site server's local certificate is made for this PC, so it is not verified). It runs in `<data>\cloudflared` with no window; its output goes to `<data>\logs\cloudflared.log`.
+- **The address** is the first `https://<label>.trycloudflare.com` in cloudflared's output (it prints `Your quick Tunnel has been created! Visit it at ...` and the address in a box). Hours are limited to 8: sharing is for a demo, not for hosting.
+- **The runtime.** `cloudflared` is a runtime kind of category `tool`: the release asset `cloudflared-windows-amd64.exe` (about 55 MB; tag `2026.12.0` style; SHA-256 from the asset's `digest`) is **copied** in as `<bin>\cloudflared-<version>-windows-amd64\cloudflared.exe`: a plain single-file type of the installer (`plainExeKinds`), not run like `rustup-init.exe`.
+- **Not verified here (needs a real PC and an approval to run a downloaded program):** that `cloudflared tunnel` starts with exactly these flags and prints the address as described (the flag names, `trycloudflare.com` and the message are in the 2026.12.0 binary, checked by reading it, not by running it); that a quick tunnel writes nothing to `%USERPROFILE%\.cloudflared` (the program mentions that folder for configuration and login files); the real address opening from a phone.

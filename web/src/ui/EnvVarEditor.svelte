@@ -18,10 +18,11 @@
 
   // The form starts from the item being edited (read once: the editor is re-created for another item).
   const start = (() => item)();
+  const firstRuntimes = (() => runtimes)(); // read once, like the item: only the starting values
   let name = $state(start?.name ?? "");
   let source = $state<EnvVar["source"]>(start?.source ?? "default");
-  let kind = $state(start?.kind ?? (ENV_KINDS.find((k) => defaultOf(runtimes, k)) ?? "java"));
-  let runtimeId = $state(start?.runtimeId ?? runtimes[0]?.id ?? "");
+  let kind = $state(start?.kind ?? (ENV_KINDS.find((k) => defaultOf(firstRuntimes, k)) ?? "java"));
+  let runtimeId = $state(start?.runtimeId ?? firstRuntimes[0]?.id ?? "");
   let value = $state(start?.value ?? "");
   let error = $state("");
 

@@ -8,7 +8,6 @@ import {
   currentStep,
   databaseChoices,
   defaultDatabase,
-  defaultDomain,
   failureParts,
   frameworksOf,
   installTitle,
@@ -115,15 +114,11 @@ describe("paths and domain", () => {
     expect(joinProjectPath("", "shop")).toBe("");
     expect(joinProjectPath("D:\\www", "")).toBe("");
   });
-  it("suggests the domain from the slug", () => {
-    expect(defaultDomain("my-shop", "localhost")).toBe("my-shop.localhost");
-    expect(defaultDomain("", "localhost")).toBe("");
-  });
   it("checks a typed domain like the site form; empty is the default", () => {
-    expect(projectDomainError("", ["localhost"])).toBeUndefined();
-    expect(projectDomainError("shop.localhost", ["localhost"])).toBeUndefined();
-    expect(projectDomainError("Shop.localhost", ["localhost"])).toMatch(/lowercase/);
-    expect(projectDomainError("shop.dev", ["localhost"])).toMatch(/must end with \.localhost/);
+    expect(projectDomainError("")).toBeUndefined();
+    expect(projectDomainError("shop.localhost")).toBeUndefined();
+    expect(projectDomainError("shop.dev")).toBeUndefined();
+    expect(projectDomainError("Shop.localhost")).toMatch(/lowercase/);
   });
   it("checks the port", () => {
     expect(projectPortError("")).toBeUndefined();
@@ -183,23 +178,22 @@ describe("request and Create state", () => {
     expect(buildRequest(laravel, form()).port).toBe(0);
   });
   it("asks for a plan only when the daemon would not answer 400", () => {
-    expect(canPlan(form(), ["localhost"])).toBe(true);
-    expect(canPlan(form({ name: "" }), ["localhost"])).toBe(false);
-    expect(canPlan(form({ name: "!!!" }), ["localhost"])).toBe(false);
-    expect(canPlan(form({ parent: "" }), ["localhost"])).toBe(false);
-    expect(canPlan(form({ parent: "www" }), ["localhost"])).toBe(false);
-    expect(canPlan(form({ domain: "x.dev" }), ["localhost"])).toBe(false);
+    expect(canPlan(form())).toBe(true);
+    expect(canPlan(form({ name: "" }))).toBe(false);
+    expect(canPlan(form({ name: "!!!" }))).toBe(false);
+    expect(canPlan(form({ parent: "" }))).toBe(false);
+    expect(canPlan(form({ parent: "www" }))).toBe(false);
+    expect(canPlan(form({ domain: "x y.dev" }))).toBe(false);
   });
   it("gives the reason Create is off", () => {
-    const s = ["localhost"];
-    expect(createState(form({ name: "" }), s, null, "idle").reason).toBe("Enter a name.");
-    expect(createState(form({ parent: "" }), s, null, "idle").reason).toMatch(/folder/);
-    expect(createState(form(), s, null, "loading").reason).toBe("Checking the plan...");
-    expect(createState(form(), s, plan(), "error").ok).toBe(false);
-    expect(createState(form(), s, plan({ problems: ["The folder exists"] }), "ready").reason).toMatch(/problem/);
-    expect(createState(form(), s, plan({ problems: ["a", "b"] }), "ready").reason).toMatch(/2 problems/);
-    expect(createState(form(), s, plan(), "ready", true).ok).toBe(false);
-    expect(createState(form(), s, plan({ warnings: ["careful"] }), "ready")).toEqual({ ok: true, reason: "" });
+    expect(createState(form({ name: "" }), null, "idle").reason).toBe("Enter a name.");
+    expect(createState(form({ parent: "" }), null, "idle").reason).toMatch(/folder/);
+    expect(createState(form(), null, "loading").reason).toBe("Checking the plan...");
+    expect(createState(form(), plan(), "error").ok).toBe(false);
+    expect(createState(form(), plan({ problems: ["The folder exists"] }), "ready").reason).toMatch(/problem/);
+    expect(createState(form(), plan({ problems: ["a", "b"] }), "ready").reason).toMatch(/2 problems/);
+    expect(createState(form(), plan(), "ready", true).ok).toBe(false);
+    expect(createState(form(), plan({ warnings: ["careful"] }), "ready")).toEqual({ ok: true, reason: "" });
   });
 });
 

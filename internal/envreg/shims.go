@@ -152,7 +152,8 @@ func Files(d store.Data, exists func(path string) bool) []File {
 // FilesAt is Files for the data folder home. With a home, Go's own tools are
 // included, as next to GOROOT:
 //   - go and gofmt run with GOPATH=<home>\go\path, so `go install` puts air, dlv
-//     or gopls in <home>\go\path\bin whichever terminal it runs in;
+//     or gopls in <home>\go\path\bin whichever terminal it runs in, and GOCACHE=<home>\go\cache, so
+//     the build cache stays in the data folder too;
 //   - every program in that folder gets a shim of its own (air.cmd ...), and the
 //     activate scripts put the folder on PATH, so a tool installed after the last
 //     refresh works there at once;
@@ -203,6 +204,9 @@ func FilesAt(home string, d store.Data, exists func(path string) bool, readDir f
 				env = map[string]string{}
 			}
 			env["GOPATH"] = model.GoPath(home)
+			// The build cache would otherwise be %LOCALAPPDATA%\go-build (checked: a go.cmd shim without
+			// GOCACHE filled the user profile). GOENV is left alone: the user's own `go env -w` stays.
+			env["GOCACHE"] = model.GoCache(home)
 			goSeen = true
 		}
 		for name, v := range env {

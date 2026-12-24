@@ -1,6 +1,103 @@
 import { joinPath } from "./installer";
 import type { Service, Settings, SiteServer } from "./types";
 
+// ---- addresses: the ending of a domain (.localhost, .test, ...) and the ports ----
+
+/** The ending new sites get (Settings.domainSuffix), "localhost" when it is not set. */
+export function defaultEnding(suffix: string | null | undefined): string {
+  return (suffix ?? "").trim().replace(/^\./, "").toLowerCase() || "localhost";
+}
+
+export const joinDomain = (host: string, ending: string): string => (host && ending ? `${host}.${ending}` : host);
+
+/**
+ * A domain as the name part and the ending: the longest known ending that fits, else everything after the first
+ * dot. "api.shop.localhost" is "api.shop" + "localhost"; "shop.example.com" is "shop" + "example.com".
+ */
+export function splitDomain(domain: string, endings: string[]): { host: string; ending: string } {
+  const known = endings.filter((e) => e && domain.endsWith("." + e)).sort((a, b) => b.length - a.length)[0];
+  if (known) return { host: domain.slice(0, -known.length - 1), ending: known };
+  const dot = domain.indexOf(".");
+  if (dot < 0) return { host: domain, ending: "" };
+  return { host: domain.slice(0, dot), ending: domain.slice(dot + 1) };
+}
+
+/**
+ * What the name box and the ending list mean together. A whole address in the name box ("http://shop.test/")
+ * counts as it is when it ends in a known ending, so it reads right while it is still being typed.
+ */
+export function typedAddress(
+  text: string,
+  ending: string,
+  endings: string[],
+): { host: string; ending: string; domain: string } {
+  const typed = text
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/[:/].*$/, "");
+  const whole = endings.some((e) => e && typed.endsWith("." + e));
+  const parts = whole ? splitDomain(typed, endings) : { host: typed, ending };
+  return { ...parts, domain: joinDomain(parts.host, parts.ending) };
+}
+
+/** The endings to offer: the two usual ones, the default, and those the sites already use. */
+export function endingChoices(def: string, domains: string[]): string[] {
+  const base = ["localhost", "test", def];
+  const used = domains.map((d) => splitDomain(d, base).ending);
+  return [...new Set([...base, ...used])].filter(Boolean);
+}
+
+export interface EndingNote {
+  tone: "ok" | "info" | "warn";
+  text: string;
+  /** The note about the hosts file being off: the form adds where to turn it on. */
+  offerHosts?: boolean;
+}
+
+/** Endings reserved for use on one's own computer or network: no real website can have them. */
+const PRIVATE_ENDINGS = ["localhost", "test", "example", "invalid", "local", "internal", "lan", "home.arpa"];
+/** Real endings that browsers only open over HTTPS (HSTS preload). */
+const HTTPS_ONLY = ["dev", "app", "page"];
+
+const endsIn = (domain: string, ending: string): boolean => domain.endsWith("." + ending);
+
+/** Whether the domain only opens with a line in the Windows hosts file (all but *.localhost). */
+export const needsHosts = (domain: string): boolean => !!domain && !/(^|\.)localhost$/.test(domain);
+
+/** What to say under the address field, most important last. */
+export function endingNotes(domain: string, https: boolean, hostsOn: boolean): EndingNote[] {
+  if (!needsHosts(domain)) return [{ tone: "ok", text: "Works in the browser with no setup." }];
+  const notes: EndingNote[] = [
+    hostsOn
+      ? { tone: "info", text: "Zero2Dev adds it to the Windows hosts file." }
+      : { tone: "warn", text: "Needs a line in the Windows hosts file, which is off.", offerHosts: true },
+  ];
+  if (endsIn(domain, "local"))
+    notes.push({
+      tone: "warn",
+      text: "Windows asks the network for .local names first, so it can be slow. .test is a better choice.",
+    });
+  const last = domain.slice(domain.lastIndexOf(".") + 1);
+  if (HTTPS_ONLY.includes(last) && !https)
+    notes.push({ tone: "warn", text: `Browsers only open .${last} over HTTPS: switch HTTPS on.` });
+  if (!PRIVATE_ENDINGS.some((e) => endsIn(domain, e)))
+    notes.push({ tone: "warn", text: `If ${domain} is a real website, this PC will open your site instead of it.` });
+  return notes;
+}
+
+/** The address a site opens at, without the port when it is the usual one. */
+export function siteUrl(domain: string, https: boolean, httpPort: number, httpsPort: number): string {
+  const port = https ? httpsPort : httpPort;
+  const usual = https ? 443 : 80;
+  return `${https ? "https" : "http"}://${domain}${port === usual ? "" : ":" + port}`;
+}
+
+export type PortStyle = "standard" | "default" | "custom";
+export function portStyle(http: string | number, https: string | number): PortStyle {
+  const pair = `${http}/${https}`;
+  return pair === "80/443" ? "standard" : pair === "8080/8443" ? "default" : "custom";
+}
+
 /** The program that serves the sites; settings from older daemons have no field, which means Caddy. */
 export function siteServer(s: Pick<Settings, "siteServer"> | null | undefined): SiteServer {
   return s?.siteServer === "nginx" ? "nginx" : "caddy";

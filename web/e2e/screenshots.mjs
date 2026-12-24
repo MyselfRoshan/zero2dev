@@ -174,6 +174,7 @@ try {
     { name: "runtimes", hash: "#/runtimes", title: "Runtimes: installed versions and the catalog" },
     { name: "sites", hash: "#/sites", title: "Sites: local domains" },
     { name: "site-new", hash: "#/sites?new", title: "New site form" },
+    { name: "site-address", hash: "#/sites?addresses", title: "Address settings dialog" },
     { name: "environment", hash: "#/environment", title: "Environment: PATH folders and variables" },
     {
       name: "migrate",

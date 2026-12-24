@@ -181,7 +181,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Say what it points to",
-        text: "A service (its port is used), a port, or a folder of files. Choose the service you created, give the site a name, and the domain is suggested.",
+        text: "A service (its port is used), a port, or a folder of files. Choose the service you created, give the site a name, and the address is suggested.",
         route: "#/sites",
         target: '[data-tour="site-target"]',
       },
@@ -332,7 +332,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Sites",
-        text: "Local addresses like shop.localhost, served by Caddy or nginx.",
+        text: "Local addresses like shop.localhost, served by Caddy or nginx. Ports, endings and HTTPS are under Address settings.",
         route: "#/sites",
         target: '[data-tour="nav-sites"]',
       },
@@ -344,7 +344,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Settings",
-        text: "Site server, ports, HTTPS, the download proxy and where your data lives.",
+        text: "The look of the dashboard, the download proxy, startup and where your data lives.",
         route: "#/settings",
         target: '[data-tour="nav-settings"]',
       },
