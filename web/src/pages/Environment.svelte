@@ -395,6 +395,21 @@
             </ol>
           {/if}
 
+          <div class="field node-from" data-testid="env-node-from">
+            <label for="env-node-from-select">node, npm and npx in a terminal come from</label>
+            <select
+              id="env-node-from-select"
+              value={draft.nodeFrom || "zero2dev"}
+              onchange={(e) => (draft.nodeFrom = e.currentTarget.value === "viteplus" ? "viteplus" : "zero2dev")}
+            >
+              <option value="zero2dev">Zero2Dev's Node (the default runtime)</option>
+              <option value="viteplus">Vite+'s Node (the version each project pins)</option>
+            </select>
+            <span class="hint"
+              >This only matters for the Zero2Dev shims folder. Vite+'s other commands (<code class="chip-code">vp</code>, <code class="chip-code">pnpm</code>, <code class="chip-code">yarn</code>, <code class="chip-code">bun</code>) are always its own once Vite+ is installed; Vite+'s Node also fills in when Zero2Dev has none.</span
+            >
+          </div>
+
           {#if adding === "runtime"}
             <div class="panel" role="group" aria-labelledby="env-add-rt-h" data-testid="env-add-runtime">
               <h3 class="panel-title" id="env-add-rt-h">Add one runtime version</h3>

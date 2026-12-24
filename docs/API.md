@@ -898,6 +898,7 @@ The environment of the child process, **later entries win**:
 1. The daemon's own environment, with the runtime's folder put first on `PATH` (as before).
 2. `JAVA_HOME` (Java) or `GOROOT` (Go), when the service runs on a runtime Zero2Dev installed or registered: the folder two levels above the binary (`<home>\bin\java.exe` gives `<home>`). Other kinds get nothing.
    **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
+   **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
 3. The kind's own variables from its settings (`NODE_ENV`, `npm_config_cache` ...).
 4. The database variables of `databaseId`.
 5. The variables of the `.env` file.
