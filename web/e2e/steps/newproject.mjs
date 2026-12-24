@@ -49,6 +49,10 @@ export default async function steps({ page, BASE, step, apiCall, shot, assert })
     await fw("laravel").click();
     await nameInput().fill("Order Shop");
     await page.getByTestId("create-slug").getByText("order-shop").waitFor();
+    await page
+      .getByTestId("domain-url")
+      .getByText(/^https:\/\/order-shop\.localhost(?::\d+)?$/)
+      .waitFor();
     await parentInput().fill("D:\\www");
     await page.getByTestId("create-folder").getByText("D:\\www\\order-shop").waitFor();
     await planReady();

@@ -178,12 +178,7 @@ func (t *tree) usage() (cpuTime time.Duration, memBytes uint64, ok bool) {
 		return 0, 0, false
 	}
 	cpuTime = time.Duration(acc.TotalUserTime+acc.TotalKernelTime) * 100 // 100 ns units
-	var list jobPIDList
-	// ERROR_MORE_DATA (more than 512 processes) still fills the buffer: use what is there.
-	procQueryInformationJob.Call(uintptr(t.job), jobBasicProcessIDListClass,
-		uintptr(unsafe.Pointer(&list)), unsafe.Sizeof(list), 0)
-	n := min(int(list.InList), len(list.IDs))
-	for _, pid := range list.IDs[:n] {
+	for _, pid := range t.jobPIDsLocked() {
 		h, err := syscall.OpenProcess(processQueryLimitedInformation, false, uint32(pid))
 		if err != nil {
 			continue // exited in the meantime
@@ -196,4 +191,22 @@ func (t *tree) usage() (cpuTime time.Duration, memBytes uint64, ok bool) {
 		syscall.CloseHandle(h)
 	}
 	return cpuTime, memBytes, true
+}
+
+func (t *tree) jobPIDs() []uintptr {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.job == 0 {
+		return nil
+	}
+	return t.jobPIDsLocked()
+}
+
+func (t *tree) jobPIDsLocked() []uintptr {
+	var list jobPIDList
+	// ERROR_MORE_DATA (more than 512 processes) still fills the buffer: use what is there.
+	procQueryInformationJob.Call(uintptr(t.job), jobBasicProcessIDListClass,
+		uintptr(unsafe.Pointer(&list)), unsafe.Sizeof(list), 0)
+	n := min(int(list.InList), len(list.IDs))
+	return list.IDs[:n]
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, ApiError } from "../lib/api";
   import { app, lists, loadSites, loadStatus, toast } from "../lib/store.svelte";
-  import { defaultEnding, endingChoices, siteServer, splitDomain, typedAddress } from "../lib/sites";
+  import { defaultEnding, endingChoices, joinDomain, siteServer, splitDomain } from "../lib/sites";
   import type { Site, SiteInput } from "../lib/types";
   import { SITE_TARGET_LABEL, siteTargetOf, siteTypeFor, suggestDomain, type SiteTarget } from "../lib/ux";
   import { hasErrors, parsePort, validateSite, type SiteField } from "../lib/validate";
@@ -55,7 +55,7 @@
     const svc = lists.services.find((s) => s.id === serviceId);
     return {
       name: name.trim(),
-      domain: typedAddress(host, ending ?? def, endingChoices(def, lists.sites.map((s) => s.domain))).domain,
+      domain: joinDomain(host, ending ?? def),
       type: siteTypeFor(target, svc?.kind),
       root: target === "folder" ? root.trim() : "",
       serviceId: target === "service" ? serviceId : "",

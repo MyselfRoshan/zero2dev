@@ -2,12 +2,9 @@ package api
 
 import (
 	"net/http"
-	"path/filepath"
 	"strconv"
-	"strings"
 
 	"zero2dev/internal/apperr"
-	"zero2dev/internal/model"
 	"zero2dev/internal/portcheck"
 	"zero2dev/internal/sites"
 )
@@ -61,29 +58,16 @@ func (s *Server) checkPorts(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ownsSiteServer tells whether a listener is Zero2Dev's own site server: the process of a running
-// Caddy or nginx service, or (nginx has worker processes of its own) a caddy or nginx program started
-// from the folder Zero2Dev installs runtimes in.
+// ownsSiteServer recognizes the processes of running site servers, including workers in their job.
 func (s *Server) ownsSiteServer() func(portcheck.Holder) bool {
 	pids := map[int]bool{}
-	running := false
 	for _, svc := range s.Store.Snapshot().Services {
 		if svc.Kind != "caddy" && !sites.IsSitesNginx(svc) {
 			continue
 		}
-		if a := s.Sup.Apply(svc); a.State == model.StateRunning {
-			running = true
-			if a.Pid > 0 {
-				pids[a.Pid] = true
-			}
+		for _, pid := range s.Sup.RunningPIDs(svc.ID) {
+			pids[pid] = true
 		}
 	}
-	bin := strings.ToLower(filepath.Clean(s.Cfg.BinDir)) + string(filepath.Separator)
-	return func(h portcheck.Holder) bool {
-		if pids[h.PID] {
-			return true
-		}
-		prog := strings.ToLower(h.Program)
-		return running && (prog == "caddy.exe" || prog == "nginx.exe") && strings.HasPrefix(strings.ToLower(h.Path), bin)
-	}
+	return func(h portcheck.Holder) bool { return pids[h.PID] }
 }

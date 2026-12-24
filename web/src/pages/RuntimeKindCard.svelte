@@ -178,7 +178,7 @@
         <KindIcon {kind} size={30} />
         <div class="grow">
           <div class="muted">{KIND_SUMMARY[kind] ?? ""}</div>
-          {#if serves}<a class="badge accent serves" href="#/settings">Serves your sites</a>{/if}
+          {#if serves}<a class="badge accent serves" href="#/sites?server">Serves your sites</a>{/if}
         </div>
       </div>
       {@render details()}

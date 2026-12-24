@@ -236,3 +236,19 @@ func TestAnyDomainEndingIsAccepted(t *testing.T) {
 		}
 	}
 }
+
+type reconcileFunc func()
+
+func (f reconcileFunc) Reconcile() { f() }
+
+func TestRegenerateReconcilesTunnelsWhenConfigCannotBeWritten(t *testing.T) {
+	m, _, _, home := newMgr(t)
+	if err := os.WriteFile(filepath.Join(home, "config"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reconciled := false
+	m.Tunnels = reconcileFunc(func() { reconciled = true })
+	if err := m.Regenerate(); err == nil || !reconciled {
+		t.Fatalf("regenerate should reconcile and return the write error: reconciled=%v err=%v", reconciled, err)
+	}
+}

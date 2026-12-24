@@ -107,7 +107,7 @@ SITEID=$(echo "$SITE" | jget "d['id']")
 check "site url" "http://www.localhost:8080" "$(echo "$SITE" | jget "d['url']")"
 CF=$(cat "$DATA/config/Caddyfile")
 case "$CF" in *"http://www.localhost:8080 {"*"root * $TMP/www"*"file_server"*) ok "Caddyfile has static site";; *) bad "Caddyfile: $CF";; esac
-check "invalid domain rejected" 400 "$(code "${A[@]}" -X POST -d '{"name":"x","domain":"x.com","type":"proxy","upstreamPort":1}' $B/api/sites)"
+check "invalid domain rejected" 400 "$(code "${A[@]}" -X POST -d '{"name":"x","domain":"10.0.0.1","type":"proxy","upstreamPort":1}' $B/api/sites)"
 
 echo "== cleanup"
 check "delete site" 204 "$(code "${A[@]}" -X DELETE $B/api/sites/$SITEID)"

@@ -631,6 +631,26 @@ await step("php 8.4.1 and 7.1.33 side by side: default, per-service version, rem
   assert.equal(await php.locator("li[data-runtime]").count(), 1);
 });
 
+await step("sites: an unrelated edit preserves a split domain", async () => {
+  const site = await apiCall("POST", "/api/sites", {
+    name: "Split domain",
+    domain: "shop.test.localhost",
+    type: "proxy",
+    upstreamPort: 3000,
+  });
+  try {
+    await page.goto(BASE + "/#/sites");
+    const row = page.locator('tr[data-site="shop.test.localhost"]');
+    await row.getByRole("button", { name: "Edit Split domain" }).click();
+    await page.getByTestId("domain-url").getByText("http://shop.test.localhost:8080").waitFor();
+    await page.getByLabel("Name", { exact: true }).fill("Renamed site");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await row.getByText("Renamed site", { exact: true }).waitFor();
+  } finally {
+    await apiCall("DELETE", `/api/sites/${site.id}`);
+  }
+});
+
 await step("sites: caddy notice, create site, domain validation", async () => {
   await page.goto(BASE + "/#/sites");
   await page.getByText(/Sites need Caddy to run/).waitFor();

@@ -156,6 +156,25 @@ func (s *Supervisor) State(id string) string {
 	return st
 }
 
+// RunningPIDs returns the running service's main PID and the PIDs tracked in its Windows job.
+func (s *Supervisor) RunningPIDs(id string) []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.procs[id]
+	if p == nil || p.state != model.StateRunning || p.pid <= 0 {
+		return nil
+	}
+	pids := []int{p.pid}
+	if p.tree != nil {
+		for _, pid := range p.tree.jobPIDs() {
+			if pid != 0 && int(pid) != p.pid {
+				pids = append(pids, int(pid))
+			}
+		}
+	}
+	return pids
+}
+
 // Apply overlays runtime status onto a stored service definition.
 func (s *Supervisor) Apply(svc model.Service) model.Service {
 	s.mu.Lock()

@@ -39,7 +39,7 @@
   import { app, errMessage, lists, loadProjects, loadRuntimes, loadServices, loadSites, logs, toast } from "../lib/store.svelte";
   import type { Framework, Job, NewProjectPlan } from "../lib/types";
   import { isAbsolutePath } from "../lib/validate";
-  import { defaultEnding, endingChoices, splitDomain, typedAddress } from "../lib/sites";
+  import { defaultEnding, endingChoices, joinDomain, splitDomain } from "../lib/sites";
   import DomainField from "../ui/DomainField.svelte";
   import FolderInput from "../ui/FolderInput.svelte";
   import Icon from "../ui/Icon.svelte";
@@ -89,7 +89,7 @@
   $effect(() => {
     if (!hostTouched) host = slug;
   });
-  const domain = $derived(typedAddress(host, ending ?? def, endingChoices(def, siteDomains)).domain);
+  const domain = $derived(joinDomain(host, ending ?? def));
 
   const form = $derived<CreateForm>({ framework: frameworkId, name, parent, database, domain, port, openEditor });
   const nameError = $derived(name.trim() && !slug ? "Use at least one letter or digit." : "");
@@ -274,7 +274,9 @@
   }
   function another() {
     name = "";
-    domainTouched = false;
+    hostTouched = false;
+    host = "";
+    ending = undefined;
     port = "";
     startError = "";
     backToForm();
@@ -412,7 +414,7 @@
               </div>
             {/if}
             {#if fw?.site}
-              <DomainField bind:host bind:ending {def} domains={siteDomains} error={domainError} settingsLink onedit={() => (hostTouched = true)} />
+              <DomainField bind:host bind:ending {def} domains={siteDomains} https={fw.site.https} error={domainError} settingsLink onedit={() => (hostTouched = true)} />
             {/if}
             {#if fw && fw.services.length}
               <div class="field" data-field="port">

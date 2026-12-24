@@ -33,6 +33,7 @@ const state = {
   services: [],
   runtimes: [],
   sites: [],
+  tunnels: [],
   projects: [],
   settings: {
     apiPort: PORT,
@@ -427,6 +428,17 @@ async function readBody(req) {
 function emit(type, data = {}) {
   const frame = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of clients) c.write(frame);
+}
+function dropTunnel(siteId) {
+  const before = state.tunnels.length;
+  state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
+  if (state.tunnels.length !== before) emit("tunnel.changed");
+}
+function sitesChanged() {
+  const before = state.tunnels.length;
+  state.tunnels = state.tunnels.filter((t) => state.sites.some((s) => s.id === t.siteId && s.enabled));
+  if (state.tunnels.length !== before) emit("tunnel.changed");
+  emit("sites.changed");
 }
 // ---- Environment page (the daemon's internal/envreg, in miniature) ----
 const ENV_RESERVED = new Set([
@@ -1243,7 +1255,7 @@ async function api(req, res, url) {
         const site = state.sites.find((x) => x.id === sid);
         if (site) site.enabled = true;
       }
-      if (pp.project.siteIds.length) emit("sites.changed");
+      if (pp.project.siteIds.length) sitesChanged();
     }
     const started = [];
     const failed = [];
@@ -1316,7 +1328,7 @@ async function api(req, res, url) {
           site.enabled = false;
           off++;
         }
-      if (off) emit("sites.changed");
+      if (off) sitesChanged();
       return send(res, 200, { stopped: stopped.sort((a, b) => a.localeCompare(b)), failed: [] });
     }
     for (let t = 0; t <= 2; t++) {
@@ -1342,7 +1354,7 @@ async function api(req, res, url) {
         site.enabled = on;
         changed++;
       }
-    if (changed) emit("sites.changed");
+    if (changed) sitesChanged();
     return send(res, 200, { changed });
   }
   if (m === "POST" && (m2 = p.match(/^\/api\/services\/([^/]+)\/terminal$/))) {
@@ -1625,7 +1637,7 @@ async function api(req, res, url) {
   // sites
   // like sites.CheckDomain: a host name with any ending, but not an IP address
   const domainOk = (d) =>
-    /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(d) && !/\.\d+$/.test(d);
+    /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(d) && !/\.(?:\d+|0x[0-9a-f]*)$/.test(d);
   const validateSite = (b) => {
     if (!b || !b.name || !b.domain) return "name and domain are required";
     if (!domainOk(b.domain)) return `domain "${b.domain}" is not a valid hostname`;
@@ -1637,14 +1649,8 @@ async function api(req, res, url) {
   };
   const dupe = (b, self) => state.sites.some((s) => s !== self && s.domain === b.domain);
   // Sharing a site through a Cloudflare quick tunnel, like internal/tunnel: it needs cloudflared and an enabled site
-  // (and a running site server when there is one), starts without an address and gets one a moment later; it ends
-  // on Stop, when the site goes off or is deleted.
-  state.tunnels ??= [];
-  const dropTunnel = (siteId) => {
-    const before = state.tunnels.length;
-    state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
-    if (state.tunnels.length !== before) emit("tunnel.changed");
-  };
+  // (and the running site server), starts without an address and gets one a moment later; it ends
+  // after its duration, on Stop, or when the site goes off or is deleted.
   if (p === "/api/tunnels" && m === "GET") return send(res, 200, state.tunnels);
   if ((m2 = p.match(/^\/api\/sites\/([^/]+)\/share$/))) {
     const site = state.sites.find((x) => x.id === m2[1]);
@@ -1662,8 +1668,12 @@ async function api(req, res, url) {
         return fail(res, 409, "conflict", "Switch the site on first: a site that is off cannot be shared");
       if (!state.runtimes.some((r) => r.kind === "cloudflared"))
         return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
-      const caddy = state.services.find((s) => s.kind === "caddy");
-      if (caddy && caddy.state !== "running")
+      const server = state.services.find((s) =>
+        state.settings.siteServer === "nginx"
+          ? s.kind === "nginx" && s.args?.includes("{home}/config/nginx.conf")
+          : s.kind === "caddy",
+      );
+      if (server?.state !== "running")
         return fail(
           res,
           409,
@@ -1685,6 +1695,9 @@ async function api(req, res, url) {
         ready: false,
       };
       state.tunnels.push(t);
+      setTimeout(() => {
+        if (state.tunnels.includes(t)) dropTunnel(t.siteId);
+      }, hours * 3600000).unref();
       emit("tunnel.changed");
       // cloudflared prints the address first; this PC can look it up a moment later. A site whose domain starts with
       // "slow-" plays a network whose DNS does not find it (the daemon reports the problem after ~45 s, here at once).
@@ -1777,7 +1790,7 @@ async function api(req, res, url) {
         enabled: body.enabled !== false,
       };
       state.sites.push(s);
-      emit("sites.changed");
+      sitesChanged();
       return send(res, 201, siteView(s));
     }
   }
@@ -1785,8 +1798,7 @@ async function api(req, res, url) {
     const s = state.sites.find((x) => x.id === m2[1]);
     if (!s) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
     s.enabled = m2[2] === "enable";
-    if (!s.enabled) dropTunnel(s.id);
-    emit("sites.changed");
+    sitesChanged();
     return send(res, 200, siteView(s));
   }
   if ((m2 = p.match(/^\/api\/sites\/([^/]+)$/))) {
@@ -1806,13 +1818,12 @@ async function api(req, res, url) {
         https: !!body.https,
         enabled: body.enabled !== false,
       });
-      emit("sites.changed");
+      sitesChanged();
       return send(res, 200, siteView(s));
     }
     if (m === "DELETE") {
       state.sites = state.sites.filter((x) => x !== s);
-      dropTunnel(s.id);
-      emit("sites.changed");
+      sitesChanged();
       return send(res, 204);
     }
   }

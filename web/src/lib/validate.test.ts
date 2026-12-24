@@ -165,6 +165,7 @@ describe("domains and sites", () => {
     expect(validateDomain("sh op.localhost")).toBeTruthy();
     expect(validateDomain("-x.localhost")).toBeTruthy();
     expect(validateDomain("192.168.1.10")).toMatch(/IP/);
+    for (const d of ["shop.0x1", "127.0.0.0x1", "shop.0x"]) expect(validateDomain(d)).toMatch(/IP/);
     expect(validateDomain("")).toBeTruthy();
   });
   it("validates per type", () => {

@@ -107,7 +107,7 @@ export function validateDomain(domain: string): string | undefined {
   const labels = d.split(".");
   if (labels.length < 2 || labels.some((l) => !LABEL.test(l)))
     return "Use letters, digits and hyphens, for example my-shop.";
-  if (/^\d+$/.test(labels[labels.length - 1])) return "Use a name, not an IP address.";
+  if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) return "Use a name, not an IP address.";
   return undefined;
 }
 

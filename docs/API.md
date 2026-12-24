@@ -1898,7 +1898,7 @@ What `internal/projectfile` does where the contract above leaves it open.
 }
 ```
 
-- The first report is the http port, the second the https port. `free`: nothing listens on it and it can be opened on `0.0.0.0` and `127.0.0.1`. `usable`: free, **or** held only by Zero2Dev's own site server (a running Caddy or nginx service, or a `caddy.exe`/`nginx.exe` started from the runtimes folder: nginx has worker processes of its own). `ready` is true when both are usable.
+- The first report is the http port, the second the https port. `free`: nothing listens on it and it can be opened on `0.0.0.0` and `127.0.0.1`. `usable`: free, **or** held only by Zero2Dev's own site server (a running Caddy or managed nginx service, including workers tracked in its Windows job). `ready` is true when both are usable.
 - `reserved`: nothing listens on it but Windows keeps it back (an excluded port range, from `netsh int ipv4 show excludedportrange protocol=tcp`; Hyper-V and Docker make them).
 - `holders`: one entry per process that listens on the port (IPv4 and IPv6, from `GetExtendedTcpTable`), with `name` (friendly: Apache, nginx, "Internet Information Services (IIS)", "Windows' HTTP service (http.sys)" for process 4), the program file name and full path when Windows lets Zero2Dev read them (a protected service has none: "a program Windows does not let us name"), and `ours`.
 - `advice` is plain text for the user. Zero2Dev never stops an IIS service or a program itself (that needs administrator rights); it names the command to copy.
@@ -1915,7 +1915,7 @@ Zero2Dev can keep the domains of its sites that do not end in `.localhost` in th
 | --- | --- | --- |
 | GET | `/api/hosts` | `Status` |
 | POST | `/api/hosts/enable` | `Status`. The user gets write access to the hosts file (**one Windows administrator prompt**, skipped when the access is already there), the setting turns on, the block is written. `409` with the reason when the prompt was refused or Windows did not give access: nothing changed |
-| POST | `/api/hosts/disable` | `Status`. The undo: the block leaves the file, the setting turns off, the access is taken back (another prompt). `409` when that last step failed (the lines are gone and the setting is off anyway; the message says so) |
+| POST | `/api/hosts/disable` | `Status`. The undo: the block leaves the file, the setting turns off, the access is taken back (another prompt). `409` if the block cannot be removed (the setting stays on so Undo can be retried), or if taking back access failed (the lines are gone and the setting is off anyway; the message says so) |
 
 `501 not_supported` when the build has no manager. Off Windows `supported` is false and `enable` is `409`.
 

@@ -31,7 +31,9 @@
   const choices = $derived(endingChoices(def, domains));
   const value = $derived(ending ?? def);
   const other = $derived(picked || !choices.includes(value));
-  const typed = $derived(typedAddress(host, value, choices));
+  let raw = $state<string | null>(null);
+  let inputEnding = $state<string | undefined>(undefined);
+  const domain = $derived(joinDomain(host, value));
 
   let hosts = $state<HostsStatus | null>(null);
   $effect(() => {
@@ -39,16 +41,18 @@
     api.getHosts().then((h) => (hosts = h), () => (hosts = null));
   });
   const hostsOn = $derived(!!hosts?.enabled);
-  const notes = $derived(value ? endingNotes(typed.domain || joinDomain("my-shop", value), https, hostsOn) : []);
-  const url = $derived(typed.host && typed.ending ? siteUrl(typed.domain, https, app.settings?.proxyHttpPort ?? 8080, app.settings?.proxyHttpsPort ?? 8443) : "");
+  const notes = $derived(value ? endingNotes(domain || joinDomain("my-shop", value), https, hostsOn) : []);
+  const url = $derived(host && value ? siteUrl(domain, https, app.settings?.proxyHttpPort ?? 8080, app.settings?.proxyHttpsPort ?? 8443) : "");
 
-  // A whole address typed or pasted into the name ("http://shop.test/") moves into the two boxes on leaving.
-  function settle() {
-    if (typed.ending !== value) {
-      ending = typed.ending;
-      picked = false;
-    }
+  // Keep the input text while typing, but give the form normalized parts even before blur.
+  function typeHost(text: string) {
+    if (raw === null) inputEnding = ending;
+    raw = text;
+    const typed = typedAddress(text, inputEnding ?? def, choices);
+    if (typed.ending !== value) picked = false;
+    ending = typed.ending === (inputEnding ?? def) ? inputEnding : typed.ending;
     host = typed.host;
+    onedit?.();
   }
 
   function choose(v: string) {
@@ -60,7 +64,7 @@
 <div class="field" data-field="domain">
   <label class="label" for={id}>Address</label>
   <div class="dom-row">
-    <input {id} type="text" class="mono" bind:value={host} oninput={() => onedit?.()} onchange={settle} aria-invalid={!!error} aria-describedby="{id}-h" placeholder="my-shop" spellcheck="false" autocapitalize="off" />
+    <input {id} type="text" class="mono" value={raw ?? host} oninput={(e) => typeHost(e.currentTarget.value)} onblur={() => (raw = null)} aria-invalid={!!error} aria-describedby="{id}-h" placeholder="my-shop" spellcheck="false" autocapitalize="off" />
     <select class="mono" aria-label="Address ending" value={other ? OTHER : value} onchange={(e) => choose(e.currentTarget.value)}>
       {#each choices as c (c)}<option value={c}>.{c}</option>{/each}
       <option value={OTHER}>Other...</option>

@@ -39,6 +39,7 @@ type Manager struct {
 	sys  System
 	em   Emitter
 
+	opMu    sync.Mutex // serializes snapshots, file updates and permission changes
 	mu      sync.Mutex
 	problem string // why the last sync could not write, for the page
 }
@@ -104,6 +105,12 @@ func (m *Manager) setProblem(msg string) {
 // the file already says the same. A failure is remembered for Status and returned; callers that only react
 // to a site change ignore it (the sites work either way).
 func (m *Manager) Sync() error {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	return m.sync()
+}
+
+func (m *Manager) sync() error {
 	d := m.st.Snapshot()
 	if !d.Settings.HostsEnabled || !m.sys.Supported() {
 		m.setProblem("")
@@ -136,6 +143,9 @@ func (m *Manager) write(domains []string) error {
 	if bytes.Equal(next, cur) {
 		return nil
 	}
+	if !m.sys.CanWrite() {
+		return fmt.Errorf("Zero2Dev no longer has write access to the hosts file; restore access before trying again")
+	}
 	if err := m.keepBackup(cur); err != nil {
 		return fmt.Errorf("could not keep a copy of the hosts file first: %v", err)
 	}
@@ -157,6 +167,8 @@ func (m *Manager) keepBackup(cur []byte) error {
 // Enable turns the feature on: the user gets write access to the hosts file (one administrator prompt, when
 // not already given), then the block is written.
 func (m *Manager) Enable() (Status, error) {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	if !m.sys.Supported() {
 		return m.Status(), apperr.Conflict("the hosts file can only be changed on Windows")
 	}
@@ -171,7 +183,7 @@ func (m *Manager) Enable() (Status, error) {
 	if err := m.st.Update(func(d *store.Data) error { d.Settings.HostsEnabled = true; return nil }); err != nil {
 		return m.Status(), err
 	}
-	if err := m.Sync(); err != nil {
+	if err := m.sync(); err != nil {
 		return m.Status(), apperr.Conflict("%v", err)
 	}
 	m.changed()
@@ -181,14 +193,14 @@ func (m *Manager) Enable() (Status, error) {
 // Disable is the undo: the block leaves the file, the setting goes off, and the access is taken back (a
 // second administrator prompt; when it is refused the lines are gone anyway and the error says so).
 func (m *Manager) Disable() (Status, error) {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	if !m.sys.Supported() {
 		return m.Status(), nil
 	}
 	writable := m.sys.CanWrite()
-	if writable {
-		if err := m.write(nil); err != nil {
-			return m.Status(), apperr.Conflict("%v", err)
-		}
+	if err := m.write(nil); err != nil {
+		return m.Status(), apperr.Conflict("could not remove the Zero2Dev hosts block: %v", err)
 	}
 	if err := m.st.Update(func(d *store.Data) error { d.Settings.HostsEnabled = false; return nil }); err != nil {
 		return m.Status(), err

@@ -22,6 +22,29 @@ export default async function steps({ page, BASE, step, apiCall, assert }) {
     // the user stops IIS and checks again
     await page.getByTestId("std-ports-check").click();
     await page.getByTestId("std-ports-ready").waitFor();
+
+    // Returning to 80/443 through the custom fields must ask again and wait for the new result.
+    await dialog.getByRole("radio", { name: /With a port number/ }).check();
+    await dialog.getByRole("radio", { name: /Custom ports/ }).check();
+    const portsRoute = /\/api\/sites\/ports\?http=80&https=443$/;
+    let release;
+    const pending = new Promise((resolve) => (release = resolve));
+    const hold = async (route) => {
+      await pending;
+      await route.continue();
+    };
+    await page.route(portsRoute, hold);
+    try {
+      await dialog.getByLabel("HTTP port", { exact: true }).fill("080");
+      await dialog.getByLabel("HTTPS port", { exact: true }).fill("443");
+      await dialog.getByText("Checking ports 80 and 443...").waitFor();
+      assert.ok(await save.isDisabled(), "the earlier ready result cannot enable Save during a new check");
+      release();
+      await page.getByTestId("std-ports-ready").waitFor();
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+    }
     await save.click();
     await page.getByText("Address settings saved.").waitFor();
     assert.equal((await apiCall("GET", "/api/settings")).proxyHttpPort, 80);

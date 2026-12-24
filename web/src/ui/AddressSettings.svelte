@@ -52,36 +52,47 @@
   let stdBusy = $state(false);
   let stdError = $state("");
   const savedStandard = $derived(!!app.settings && portStyle(app.settings.proxyHttpPort, app.settings.proxyHttpsPort) === "standard");
-  /** 80/443 are picked, are not what is saved, and have not been found usable. */
-  const blocked = $derived(style === "standard" && !savedStandard && !std?.ready);
+  const needsCheck = $derived(!savedStandard && parsePort(httpPort) === 80 && parsePort(httpsPort) === 443);
+  const blocked = $derived(needsCheck && (stdBusy || !std?.ready));
+  let checkId = 0;
   async function check() {
+    const id = ++checkId;
+    std = null;
     stdBusy = true;
     stdError = "";
     try {
-      std = await api.checkPorts(80, 443);
+      const report = await api.checkPorts(80, 443);
+      if (id === checkId) std = report;
     } catch (err) {
-      std = null;
-      stdError = errMessage(err);
+      if (id === checkId) stdError = errMessage(err);
     } finally {
-      stdBusy = false;
+      if (id === checkId) stdBusy = false;
     }
   }
+  $effect(() => {
+    if (needsCheck) void check();
+    else {
+      checkId++;
+      std = null;
+      stdBusy = false;
+      stdError = "";
+    }
+  });
   function pick(v: PortStyle) {
     style = v;
     if (v === "default") [httpPort, httpsPort] = ["8080", "8443"];
-    if (v === "standard") {
-      [httpPort, httpsPort] = ["80", "443"];
-      if (!savedStandard) void check();
-    }
+    if (v === "standard") [httpPort, httpsPort] = ["80", "443"];
   }
 
   // ---- the hosts file: acts at once, not with Save ----
   let hosts = $state<HostsStatus | null>(null);
   let hostsBusy = $state(false);
   let hostsError = $state("");
+  let hostsActionError = $state("");
   async function loadHosts() {
     try {
       hosts = await api.getHosts();
+      hostsError = "";
     } catch (err) {
       hosts = null;
       hostsError = errMessage(err);
@@ -93,12 +104,12 @@
   });
   async function turnHosts(on: boolean) {
     hostsBusy = true;
-    hostsError = "";
+    hostsActionError = "";
     try {
       hosts = await (on ? api.enableHosts() : api.disableHosts());
       toast("success", on ? "The hosts file now has your site domains." : "The hosts file is as it was.");
     } catch (err) {
-      hostsError = errMessage(err);
+      hostsActionError = errMessage(err);
       void loadHosts();
     } finally {
       hostsBusy = false;
@@ -169,7 +180,7 @@
         </div>
       {/if}
 
-      {#if style === "standard" && !savedStandard}
+      {#if needsCheck}
         {#if stdBusy}<p class="hint"><span class="spin" aria-hidden="true"></span> Checking ports 80 and 443...</p>{/if}
         {#if stdError}<span class="err">{stdError}</span>{/if}
         {#if std}
@@ -226,12 +237,16 @@
         </div>
         <div><button class="btn sm" type="button" onclick={() => turnHosts(false)} disabled={hostsBusy} data-testid="hosts-off">Turn off and undo</button></div>
         <span class="hint">Takes the lines out and gives back the permission. Applies at once; Windows asks for administrator rights again.</span>
+        {#if !hosts.writable}
+          <div><button class="btn sm" type="button" onclick={() => turnHosts(true)} disabled={hostsBusy}>Restore write access</button></div>
+        {/if}
       {:else}
         <p class="small">A domain such as <code>shop.test</code> only opens when the Windows hosts file says it is this PC. Zero2Dev can write those lines for you.</p>
         <div><button class="btn sm" type="button" onclick={() => turnHosts(true)} disabled={hostsBusy || !hosts} data-testid="hosts-on-btn">Turn on</button></div>
         <span class="hint">Applies at once, with one Windows prompt. {#if hosts?.wanted?.length}Needed now by {hosts.wanted.join(", ")}.{:else}No site needs it yet.{/if}</span>
       {/if}
       {#if hosts?.problem}<span class="err" data-testid="hosts-problem">{hosts.problem}</span>{/if}
+      {#if hostsActionError}<span class="err" data-testid="hosts-action-error">{hostsActionError}</span>{/if}
       {#if hostsError}<span class="err" data-testid="hosts-error">{hostsError}</span>{/if}
       <details class="more" data-testid="hosts-explain">
         <summary>What does this change on my PC?</summary>

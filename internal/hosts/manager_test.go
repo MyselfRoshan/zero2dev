@@ -223,3 +223,19 @@ func TestNotSupportedOffWindows(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestDisableCanBeRetriedAfterLosingWriteAccess(t *testing.T) {
+	m, sys, _, _ := setup(t)
+	if _, err := m.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	sys.granted = false
+	before := string(sys.content)
+	if s, err := m.Disable(); err == nil || !s.Enabled || string(sys.content) != before {
+		t.Fatalf("undo should report failure and leave the feature enabled: %+v %v", s, err)
+	}
+	sys.granted = true
+	if s, err := m.Disable(); err != nil || s.Enabled || string(sys.content) != origHosts {
+		t.Fatalf("undo after access is restored: %+v %v", s, err)
+	}
+}
