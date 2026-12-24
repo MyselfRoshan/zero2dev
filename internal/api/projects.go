@@ -160,12 +160,20 @@ func (s *Server) startProject(p model.Project) supervisor.StartReport {
 	return rep
 }
 
-// stopProject stops the project's services only (sites, the site server and
-// every other service keep running), in the reverse of the start order. The
-// result is never nil-listed.
+// stopProject stops the project's services in the reverse of the start order
+// and switches the project's sites off, the way startProject switched them on
+// (one bulk change: one config write, one site server restart). The site
+// server and every other service keep running. A failure to switch the sites
+// off is reported like a failed stop. The result is never nil-listed.
 func (s *Server) stopProject(p model.Project) supervisor.StopReport {
-	ids := existingServices(p.ServiceIDs, s.Store.Snapshot().Services)
-	return s.Sup.StopInOrder(ids)
+	d := s.Store.Snapshot()
+	rep := s.Sup.StopInOrder(existingServices(p.ServiceIDs, d.Services))
+	if sites := existingSites(p.SiteIDs, d.Sites); len(sites) > 0 {
+		if _, err := s.Sites.SetEnabledMany(sites, false); err != nil {
+			rep.Failed = append(rep.Failed, supervisor.StopFailure{Name: "Sites", Error: "could not switch the sites off: " + err.Error()})
+		}
+	}
+	return rep
 }
 
 // existingServices keeps the ids that still name a service, in the order of

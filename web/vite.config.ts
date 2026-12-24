@@ -17,6 +17,10 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: "es2022",
+    // The dashboard is one bundle that the daemon embeds and serves from 127.0.0.1 (about 750 kB, 250 kB
+    // gzipped): splitting it saves nothing on a local connection. The limit is set just above today's size,
+    // so a real jump in size still warns.
+    chunkSizeWarningLimit: 900,
   },
   server: {
     port: 5173,

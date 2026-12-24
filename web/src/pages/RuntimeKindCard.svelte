@@ -140,7 +140,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the button beside it is the keyboard control) -->
     <div class="name" onclick={(e) => { if (!(e.target as HTMLElement).closest("a")) userOpen = !open; }}>
       <h3 id="k-{kind}" class="kind-title">{label}
-        {#if serves}<a class="badge accent serves" href="#/settings" title="Change the site server in Settings" data-testid="serves-sites">Serves your sites</a>{/if}
+        {#if serves}<a class="badge accent serves" href="#/sites?server" title="Change the site server on the Sites page" data-testid="serves-sites">Serves your sites</a>{/if}
       </h3>
       <span class="muted small">{KIND_SUMMARY[kind] ?? ""}</span>
     </div>
@@ -178,7 +178,7 @@
         <KindIcon {kind} size={30} />
         <div class="grow">
           <div class="muted">{KIND_SUMMARY[kind] ?? ""}</div>
-          {#if serves}<a class="badge accent serves" href="#/settings">Serves your sites</a>{/if}
+          {#if serves}<a class="badge accent serves" href="#/sites?server">Serves your sites</a>{/if}
         </div>
       </div>
       {@render details()}

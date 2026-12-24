@@ -139,7 +139,8 @@ func TestCreateValidateAndWriteFile(t *testing.T) {
 		in   model.SiteInput
 	}{
 		{"dup domain", model.SiteInput{Name: "x", Domain: "shop.localhost", Type: "proxy", UpstreamPort: 1}},
-		{"bad suffix", model.SiteInput{Name: "x", Domain: "shop.example.com", Type: "proxy", UpstreamPort: 1}},
+		{"an address, not a name", model.SiteInput{Name: "x", Domain: "192.168.1.10", Type: "proxy", UpstreamPort: 1}},
+		{"one label", model.SiteInput{Name: "x", Domain: "shop", Type: "proxy", UpstreamPort: 1}},
 		{"newline injection", model.SiteInput{Name: "x", Domain: "a.localhost\n{ respond \"x\" }", Type: "proxy", UpstreamPort: 1}},
 		{"no name", model.SiteInput{Domain: "n.localhost", Type: "proxy", UpstreamPort: 1}},
 		{"static needs root", model.SiteInput{Name: "x", Domain: "r.localhost", Type: "static"}},
@@ -203,5 +204,51 @@ func TestEnsureCaddy(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "config", "Caddyfile")); err != nil {
 		t.Fatal("Caddyfile must exist")
+	}
+}
+
+func TestURLLeavesOutTheStandardPorts(t *testing.T) {
+	site := model.Site{Domain: "shop.localhost"}
+	for _, c := range []struct {
+		https     bool
+		http, tls int
+		want      string
+	}{
+		{false, 8080, 8443, "http://shop.localhost:8080"},
+		{false, 80, 443, "http://shop.localhost"},
+		{true, 80, 443, "https://shop.localhost"},
+		{true, 80, 8443, "https://shop.localhost:8443"},
+		{false, 443, 80, "http://shop.localhost:443"}, // only 80 is standard for http
+	} {
+		s := site
+		s.HTTPS = c.https
+		if got := URL(s, model.Settings{ProxyHTTPPort: c.http, ProxyHTTPSPort: c.tls}); got != c.want {
+			t.Errorf("%+v: %s, want %s", c, got, c.want)
+		}
+	}
+}
+
+func TestAnyDomainEndingIsAccepted(t *testing.T) {
+	d := store.Data{Settings: model.Settings{DomainSuffix: "localhost"}}
+	for _, domain := range []string{"shop.localhost", "shop.test", "shop.dev", "shop.example.com", "a.b.internal"} {
+		if err := CheckDomain(domain, "", d); err != nil {
+			t.Errorf("%s: %v", domain, err)
+		}
+	}
+}
+
+type reconcileFunc func()
+
+func (f reconcileFunc) Reconcile() { f() }
+
+func TestRegenerateReconcilesTunnelsWhenConfigCannotBeWritten(t *testing.T) {
+	m, _, _, home := newMgr(t)
+	if err := os.WriteFile(filepath.Join(home, "config"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reconciled := false
+	m.Tunnels = reconcileFunc(func() { reconciled = true })
+	if err := m.Regenerate(); err == nil || !reconciled {
+		t.Fatalf("regenerate should reconcile and return the write error: reconciled=%v err=%v", reconciled, err)
 	}
 }

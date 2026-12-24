@@ -253,6 +253,22 @@
   {
     "os": "windows",
     "arch": "amd64",
+    "id": "cloudflared-2026.12.0-windows-amd64",
+    "kind": "cloudflared",
+    "version": "2026.12.0",
+    "name": "cloudflared 2026.12.0",
+    "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe",
+    "checksum": {
+      "type": "sha256",
+      "value": "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba"
+    },
+    "binaryRelPath": "cloudflared.exe",
+    "stripComponents": 0,
+    "homepage": "https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0"
+  },
+  {
+    "os": "windows",
+    "arch": "amd64",
     "id": "vscode-1.145.0-windows-amd64",
     "kind": "vscode",
     "version": "1.145.0",

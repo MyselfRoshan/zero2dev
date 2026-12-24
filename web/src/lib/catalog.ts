@@ -20,6 +20,7 @@ export const KIND_LABEL: Record<string, string> = {
   python: "Python",
   rust: "Rust",
   viteplus: "Vite+",
+  cloudflared: "cloudflared",
   bruno: "Bruno",
   hoppscotch: "Hoppscotch",
   composer: "Composer",
@@ -48,7 +49,7 @@ export const RUNTIME_GROUPS: RuntimeGroup[] = [
     id: "tools",
     title: "Tools",
     text: "Programs your languages use, run with the version a service uses.",
-    kinds: ["composer", "viteplus"],
+    kinds: ["composer", "viteplus", "cloudflared"],
   },
   {
     id: "servers",
@@ -281,6 +282,7 @@ export const KIND_SUMMARY: Record<string, string> = {
   python: "Python, with pip and virtual environments",
   rust: "Rust and Cargo, installed with rustup. The GNU toolchain needs no administrator install; a crate that needs a C compiler needs MinGW",
   viteplus: "The Vite+ command line, which can pick a project's Node version",
+  cloudflared: "Cloudflare's tunnel program: Share on the Sites page gives a public address to a site for a few hours",
   bruno: "API client whose collections are plain files in your project",
   hoppscotch: "Light API client",
   composer: "PHP's package manager. It runs with the PHP of the service that uses it, so install a PHP too",
@@ -303,6 +305,8 @@ export const KIND_SUMMARY: Record<string, string> = {
 export const KIND_NOTE: Record<string, string> = {
   bruno: "Collections are plain files in your project folder, so they go into Git.",
   hoppscotch: "Collections stay in the app or an account, not in your project. Needs WebView2 (built into Windows 11).",
+  cloudflared:
+    "One portable program (about 55 MB). Used only when you press Share on a site: a free quick tunnel, no Cloudflare account, ends by itself after the hours you choose.",
   viteplus:
     "Install sets Vite+ up in data\\vite-plus: it downloads its own Node and pnpm, about 270 MB, so the first install takes a few minutes. Your PATH and any Vite+ you already have are not touched. Used by services set to Node from: Vite+.",
 };

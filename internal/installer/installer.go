@@ -84,7 +84,7 @@ type Options struct {
 // New creates an Installer.
 func New(home string, st *store.Store, rt *runtimes.Manager, em Emitter) *Installer {
 	return &Installer{
-		home: home, Bin: filepath.Join(home, "bin"), st: st, rt: rt, em: em, Version: "0.0.6",
+		home: home, Bin: filepath.Join(home, "bin"), st: st, rt: rt, em: em, Version: "0.0.7",
 		log:     &fileLog{path: filepath.Join(home, "logs", "installer.log")},
 		Catalog: func() ([]model.CatalogEntry, error) { return catalog.Load(home) },
 		Rename:  os.Rename, Sleep: time.Sleep, RenameAttempts: 20,
@@ -418,10 +418,14 @@ func (in *Installer) process(ctx context.Context, j *job, e model.CatalogEntry, 
 	}
 	defer os.RemoveAll(stage) // no-op after a successful rename
 	low := strings.ToLower(archive)
-	if strings.HasSuffix(low, ".exe") {
+	plainExe, isPlainExe := plainExeKinds[e.Kind]
+	if strings.HasSuffix(low, ".exe") && !isPlainExe {
 		return in.processProgram(ctx, j, e, archive, stage)
 	}
 	switch {
+	case isPlainExe && strings.HasSuffix(low, ".exe"):
+		// One portable program, not an archive and not an installer (cloudflared): put in as <name>.exe.
+		err = installFile(archive, stage, plainExe)
 	case strings.HasSuffix(low, ".zip"):
 		err = extractZip(archive, stage, e.StripComponents)
 	case strings.HasSuffix(low, ".phar"):

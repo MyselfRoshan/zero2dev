@@ -104,6 +104,11 @@ func vitePlusSetupEnv(home string) []string {
 	)
 }
 
+// plainExeKinds are the kinds whose download is one portable .exe that is only copied in, under the given
+// name (the other .exe downloads are programs that run, see exeKinds). cloudflared: the release asset is
+// named cloudflared-windows-amd64.exe, the runtime's binary is cloudflared.exe.
+var plainExeKinds = map[string]string{"cloudflared": "cloudflared.exe"}
+
 // ExeRunner runs program with args and env in dir (hidden, its process tree ended when ctx ends)
 // and calls onLine for every line of its output. Injectable so that tests use a fake.
 type ExeRunner func(ctx context.Context, program string, args, env []string, dir string, onLine func(string)) error

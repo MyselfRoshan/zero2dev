@@ -36,6 +36,12 @@ type Manager struct {
 	em   Emitter
 	sup  Restarter
 	mu   sync.Mutex // serialises config writes
+	// Hosts, when set, is told after every config write so that the hosts file follows the sites
+	// (internal/hosts). Its failure is shown on the Settings page, never a reason to fail a site change.
+	Hosts interface{ Sync() error }
+	// Tunnels, when set, is told when regenerating the config so that a site that was switched off or deleted stops
+	// being shared (internal/tunnel).
+	Tunnels interface{ Reconcile() }
 }
 
 // New creates a Manager.
@@ -48,6 +54,8 @@ func (m *Manager) CaddyfilePath() string { return filepath.Join(m.home, "config"
 
 // NginxConfPath is <home>/config/nginx.conf.
 func (m *Manager) NginxConfPath() string { return filepath.Join(m.home, "config", "nginx.conf") }
+
+var ipv4EndingRE = regexp.MustCompile(`^(?:[0-9]+|0x[0-9a-f]*)$`)
 
 var domainRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
@@ -170,8 +178,14 @@ func (m *Manager) Regenerate() error {
 	d := m.st.Snapshot()
 	err := m.write(d)
 	m.mu.Unlock()
+	if m.Tunnels != nil {
+		m.Tunnels.Reconcile()
+	}
 	if err != nil {
 		return err
+	}
+	if m.Hosts != nil {
+		_ = m.Hosts.Sync()
 	}
 	for _, s := range d.Services {
 		if isServerFor(s, Server(d.Settings)) && m.sup.State(s.ID) == model.StateRunning {
@@ -338,20 +352,16 @@ func unsafeForCaddy(p string) bool {
 	return strings.ContainsAny(p, "\"{}'`\r\n\x00") || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 })
 }
 
-// CheckDomain checks a (lower case) site domain: a valid host name that ends with the configured
-// suffix, .localhost or .test, and that no other site than selfID uses.
+// CheckDomain checks a (lower case) site domain: a valid host name with any ending, that no other site than
+// selfID uses. Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
+// that need the hosts file or that hide a real website. Browsers treat decimal and hexadecimal last labels
+// as IPv4, so those endings are refused.
 func CheckDomain(domain, selfID string, d store.Data) error {
 	if len(domain) > 253 || !domainRE.MatchString(domain) {
 		return apperr.BadRequest("domain %q is not a valid hostname", domain)
 	}
-	ok := false
-	for _, suf := range []string{d.Settings.DomainSuffix, "localhost", "test"} {
-		if suf != "" && strings.HasSuffix(domain, "."+suf) {
-			ok = true
-		}
-	}
-	if !ok {
-		return apperr.BadRequest("domain must end with .%s (or .localhost / .test)", d.Settings.DomainSuffix)
+	if last := domain[strings.LastIndexByte(domain, '.')+1:]; ipv4EndingRE.MatchString(last) {
+		return apperr.BadRequest("domain %q is not a valid hostname", domain)
 	}
 	for _, o := range d.Sites {
 		if o.Domain == domain && o.ID != selfID {

@@ -49,6 +49,10 @@ export default async function steps({ page, BASE, step, apiCall, shot, assert })
     await fw("laravel").click();
     await nameInput().fill("Order Shop");
     await page.getByTestId("create-slug").getByText("order-shop").waitFor();
+    await page
+      .getByTestId("domain-url")
+      .getByText(/^https:\/\/order-shop\.localhost(?::\d+)?$/)
+      .waitFor();
     await parentInput().fill("D:\\www");
     await page.getByTestId("create-folder").getByText("D:\\www\\order-shop").waitFor();
     await planReady();
@@ -113,10 +117,10 @@ export default async function steps({ page, BASE, step, apiCall, shot, assert })
       .waitFor({ timeout: 8000 });
     assert.ok(await go().isDisabled());
     // a bad domain is told next to its field and Create waits
-    await page.getByLabel("Domain", { exact: true }).fill("Bad.dev");
+    await page.getByLabel("Address", { exact: true }).fill("Bad.dev");
     await page.getByText("Use lowercase letters only.").waitFor();
     assert.ok(await go().isDisabled());
-    await page.getByLabel("Domain", { exact: true }).fill("order-shop2.localhost");
+    await page.getByLabel("Address", { exact: true }).fill("order-shop2.localhost");
     await planReady();
     assert.equal(await problems().count(), 0);
     assert.ok(await go().isEnabled());
@@ -172,7 +176,7 @@ export default async function steps({ page, BASE, step, apiCall, shot, assert })
     await page.getByTestId("create-page").waitFor();
     await fw("laravel").click();
     await nameInput().fill("fail-me");
-    await page.getByLabel("Domain", { exact: true }).fill("fail-me.localhost");
+    await page.getByLabel("Address", { exact: true }).fill("fail-me.localhost");
     await planReady();
     await go().click();
     await page.getByTestId("create-failed").waitFor({ timeout: 20000 });

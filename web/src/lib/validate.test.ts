@@ -4,7 +4,6 @@ import {
   envRowsToMap,
   isAbsolutePath,
   parsePort,
-  parseSuffixes,
   isValidChecksum,
   validateDomain,
   validateImport,
@@ -158,29 +157,25 @@ describe("envRowsToMap", () => {
 });
 
 describe("domains and sites", () => {
-  const sfx = parseSuffixes("localhost");
-  it("parses suffix lists", () => {
-    expect(parseSuffixes(".localhost, test")).toEqual(["localhost", "test"]);
-  });
-  it("requires the configured suffix and a lowercase hostname", () => {
-    expect(validateDomain("shop.localhost", sfx)).toBeUndefined();
-    expect(validateDomain("a.b.localhost", sfx)).toBeUndefined();
-    expect(validateDomain("shop.test", sfx)).toMatch(/\.localhost/);
-    expect(validateDomain("shop.test", ["localhost", "test"])).toBeUndefined();
-    expect(validateDomain("Shop.localhost", sfx)).toMatch(/lowercase/);
-    expect(validateDomain("localhost", sfx)).toBeTruthy();
-    expect(validateDomain("sh op.localhost", sfx)).toBeTruthy();
-    expect(validateDomain("-x.localhost", sfx)).toBeTruthy();
-    expect(validateDomain("", sfx)).toBeTruthy();
+  it("accepts any ending and requires a lowercase host name", () => {
+    for (const d of ["shop.localhost", "a.b.localhost", "shop.test", "shop.dev", "shop.example.com"])
+      expect(validateDomain(d)).toBeUndefined();
+    expect(validateDomain("Shop.localhost")).toMatch(/lowercase/);
+    expect(validateDomain("localhost")).toBeTruthy();
+    expect(validateDomain("sh op.localhost")).toBeTruthy();
+    expect(validateDomain("-x.localhost")).toBeTruthy();
+    expect(validateDomain("192.168.1.10")).toMatch(/IP/);
+    for (const d of ["shop.0x1", "127.0.0.0x1", "shop.0x"]) expect(validateDomain(d)).toMatch(/IP/);
+    expect(validateDomain("")).toBeTruthy();
   });
   it("validates per type", () => {
-    expect(validateSite(site(), sfx)).toEqual({});
-    expect(validateSite(site({ type: "static", serviceId: "" }), sfx).root).toBeTruthy();
-    expect(validateSite(site({ type: "static", serviceId: "", root: "C:\\www" }), sfx)).toEqual({});
-    expect(validateSite(site({ serviceId: "", upstreamPort: 0 }), sfx).serviceId).toBeTruthy();
-    expect(validateSite(site({ serviceId: "", upstreamPort: 3000 }), sfx)).toEqual({});
-    expect(validateSite(site({ serviceId: "", upstreamPort: 70000 }), sfx).upstreamPort).toBeTruthy();
-    expect(validateSite(site({ type: "php", serviceId: "" }), sfx).serviceId).toBeTruthy();
+    expect(validateSite(site())).toEqual({});
+    expect(validateSite(site({ type: "static", serviceId: "" })).root).toBeTruthy();
+    expect(validateSite(site({ type: "static", serviceId: "", root: "C:\\www" }))).toEqual({});
+    expect(validateSite(site({ serviceId: "", upstreamPort: 0 })).serviceId).toBeTruthy();
+    expect(validateSite(site({ serviceId: "", upstreamPort: 3000 }))).toEqual({});
+    expect(validateSite(site({ serviceId: "", upstreamPort: 70000 })).upstreamPort).toBeTruthy();
+    expect(validateSite(site({ type: "php", serviceId: "" })).serviceId).toBeTruthy();
   });
 });
 
@@ -193,6 +188,7 @@ describe("register and settings", () => {
   it("validates settings", () => {
     const ok = { domainSuffix: "localhost", proxyHttpPort: 8080, proxyHttpsPort: 8443 };
     expect(validateSettings(ok)).toEqual({});
+    expect(validateSettings({ ...ok, domainSuffix: "localhost test" }).domainSuffix).toMatch(/one ending/);
     expect(validateSettings({ ...ok, domainSuffix: " " }).domainSuffix).toBeTruthy();
     expect(validateSettings({ ...ok, proxyHttpPort: 0 }).proxyHttpPort).toBeTruthy();
     expect(validateSettings({ ...ok, proxyHttpsPort: 8080 }).proxyHttpsPort).toMatch(/differ/);

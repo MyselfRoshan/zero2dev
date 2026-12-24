@@ -45,6 +45,23 @@ export const SUGGESTED_NAMES: Record<string, string> = {
   php: "PHP_HOME",
 };
 
+/** More one-click variables than one per kind: Zero2Dev's own Go folders (the daemon resolves these names). */
+const EXTRA_SUGGESTED = [{ kind: "go", name: "GOBIN", label: "GOBIN (where go install puts programs)" }];
+
+/** The Zero2Dev Go folder a variable of that name stands for ("" for any other name). */
+export function goFolderValue(name: string, home: string): string {
+  if (!home) return "";
+  switch (name.toUpperCase()) {
+    case "GOBIN":
+      return `${home}\\go\\path\\bin`;
+    case "GOPATH":
+      return `${home}\\go\\path`;
+    case "GOCACHE":
+      return `${home}\\go\\cache`;
+  }
+  return "";
+}
+
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const ABS_RE = /^([A-Za-z]:[\\/]|\\\\[^\\])/;
 
@@ -166,9 +183,13 @@ export function varSourceLabel(v: EnvVar, rts: Runtime[]): string {
 }
 
 /** The value a variable stands for: the daemon's, else what can be worked out here ("" when unknown). */
-export function varValue(v: EnvVar, st: EnvVarStatus | undefined, rts: Runtime[]): string {
+export function varValue(v: EnvVar, st: EnvVarStatus | undefined, rts: Runtime[], home = ""): string {
   if (v.source === "custom") return v.value ?? "";
   if (st?.value && sameDef(v, st)) return st.value;
+  if (v.source === "default" && v.kind === "go" && defaultOf(rts, "go")) {
+    const folder = goFolderValue(v.name, home);
+    if (folder) return folder;
+  }
   const r = v.source === "default" ? defaultOf(rts, v.kind ?? "") : runtimeOf(rts, v.runtimeId);
   return r ? runtimeValue(r) : "";
 }
@@ -395,7 +416,7 @@ export function changeList(draft: EnvConfig, saved: EnvConfig, report: EnvReport
   for (const v of draft.vars) {
     const before = sv.get(v.id);
     const st = vst.get(v.id);
-    const value = varValue(v, st, rts);
+    const value = varValue(v, st, rts, parent(report.shimsDir));
     if (!v.enabled) continue;
     const changed = !before || !before.enabled || defChanged(v, before);
     if (!changed) continue;
@@ -451,12 +472,14 @@ export function ownsAnything(report: EnvReport): boolean {
 
 /** One-click variables for installed language runtimes that have none yet. */
 export function suggestions(rts: Runtime[], vars: EnvVar[]): { name: string; kind: string; label: string }[] {
-  return Object.entries(SUGGESTED_NAMES)
+  const out = Object.entries(SUGGESTED_NAMES)
     .filter(
       ([kind, name]) =>
         defaultOf(rts, kind) && !vars.some((v) => same(v.name, name) || (v.source === "default" && v.kind === kind)),
     )
     .map(([kind, name]) => ({ name, kind, label: `${name} (default ${kindLabel(kind)})` }));
+  for (const x of EXTRA_SUGGESTED) if (defaultOf(rts, x.kind) && !vars.some((v) => same(v.name, x.name))) out.push(x);
+  return out;
 }
 
 /** "Use the default versions everywhere": the shims folder first, plus JAVA_HOME / GOROOT for installed kinds. */

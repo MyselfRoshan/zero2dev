@@ -14,7 +14,6 @@
     createdOf,
     databaseChoices,
     defaultDatabase,
-    defaultDomain,
     failureParts,
     frameworksOf,
     installTitle,
@@ -39,7 +38,9 @@
   import { waitForJob } from "../lib/snapshotJobs";
   import { app, errMessage, lists, loadProjects, loadRuntimes, loadServices, loadSites, logs, toast } from "../lib/store.svelte";
   import type { Framework, Job, NewProjectPlan } from "../lib/types";
-  import { isAbsolutePath, parseSuffixes } from "../lib/validate";
+  import { isAbsolutePath } from "../lib/validate";
+  import { defaultEnding, endingChoices, joinDomain, splitDomain } from "../lib/sites";
+  import DomainField from "../ui/DomainField.svelte";
   import FolderInput from "../ui/FolderInput.svelte";
   import Icon from "../ui/Icon.svelte";
   import KindIcon from "../ui/KindIcon.svelte";
@@ -69,8 +70,11 @@
   let name = $state("");
   let parent = $state(loadParent());
   let database = $state("");
-  let domain = $state("");
-  let domainTouched = $state(false);
+  /** The name part of the address; it follows the project's name until the user types one. */
+  let host = $state("");
+  /** undefined: the default ending. */
+  let ending = $state<string | undefined>(undefined);
+  let hostTouched = $state(false);
   let port = $state("");
   let openEditor = $state(true);
 
@@ -78,17 +82,19 @@
   const options = $derived(frameworksOf(frameworks ?? [], language));
   const fw = $derived(frameworks?.find((f) => f.id === frameworkId));
   const dbChoices = $derived(databaseChoices(fw));
-  const suffixes = $derived(parseSuffixes(app.settings?.domainSuffix ?? "localhost"));
+  const def = $derived(defaultEnding(app.settings?.domainSuffix));
+  const siteDomains = $derived(lists.sites.map((s) => s.domain));
   const slug = $derived(slugify(name));
   const folder = $derived(joinProjectPath(parent, slug));
   $effect(() => {
-    if (!domainTouched) domain = defaultDomain(slug, suffixes[0] ?? "localhost");
+    if (!hostTouched) host = slug;
   });
+  const domain = $derived(joinDomain(host, ending ?? def));
 
   const form = $derived<CreateForm>({ framework: frameworkId, name, parent, database, domain, port, openEditor });
   const nameError = $derived(name.trim() && !slug ? "Use at least one letter or digit." : "");
   const parentError = $derived(parent.trim() && !isAbsolutePath(parent.trim()) ? "Use an absolute path, for example D:\\www." : "");
-  const domainError = $derived(projectDomainError(domain, suffixes) ?? "");
+  const domainError = $derived(projectDomainError(domain) ?? "");
   const portError = $derived(projectPortError(port) ?? "");
 
   function chooseLanguage(id: string) {
@@ -123,8 +129,10 @@
     if (db && databaseChoices(fw).some((c) => c.value === db)) database = db;
     const d = hashParam("domain");
     if (d) {
-      domain = d;
-      domainTouched = true;
+      const p = splitDomain(d, endingChoices(def, siteDomains));
+      host = p.host;
+      ending = p.ending || undefined;
+      hostTouched = true;
     }
     const pt = hashParam("port");
     if (pt) port = pt;
@@ -144,7 +152,7 @@
     if (view !== "form") return;
     const f = fw;
     const current = form;
-    if (!f || !canPlan(current, suffixes)) {
+    if (!f || !canPlan(current)) {
       untrack(() => {
         planSeq++;
         plan = null;
@@ -176,7 +184,7 @@
   const outlineOf = $derived(fw ? outline(fw) : { steps: [], creates: [] });
   let starting = $state(false);
   let startError = $state("");
-  const can = $derived(createState(form, suffixes, plan, phase, starting));
+  const can = $derived(createState(form, plan, phase, starting));
 
   function act(a: ProblemAction) {
     if (a.kind !== "focus") return;
@@ -266,7 +274,9 @@
   }
   function another() {
     name = "";
-    domainTouched = false;
+    hostTouched = false;
+    host = "";
+    ending = undefined;
     port = "";
     startError = "";
     backToForm();
@@ -404,13 +414,7 @@
               </div>
             {/if}
             {#if fw?.site}
-              <div class="field" data-field="domain">
-                <label>
-                  <span class="label">Domain</span>
-                  <input type="text" class="mono" bind:value={domain} oninput={() => (domainTouched = true)} aria-invalid={!!domainError} aria-describedby="cp-domain-h" placeholder="shop.{suffixes[0] ?? 'localhost'}" spellcheck="false" autocapitalize="off" />
-                </label>
-                {#if domainError}<span class="err" id="cp-domain-h">{domainError}</span>{:else}<span class="hint" id="cp-domain-h">The local address of the site. Must end in .{suffixes.join(" or .")}.</span>{/if}
-              </div>
+              <DomainField bind:host bind:ending {def} domains={siteDomains} https={fw.site.https} error={domainError} settingsLink onedit={() => (hostTouched = true)} />
             {/if}
             {#if fw && fw.services.length}
               <div class="field" data-field="port">

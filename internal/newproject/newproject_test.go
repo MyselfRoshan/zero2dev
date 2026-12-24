@@ -48,7 +48,6 @@ func TestPlanProblems(t *testing.T) {
 		{"folder not empty", func(r *Request) { r.Name = "taken" }, "already exists and is not empty"},
 		{"domain taken", func(r *Request) { r.Domain = "busy.localhost" }, "already used by site"},
 		{"bad domain", func(r *Request) { r.Domain = "no_good.localhost" }, "not a valid hostname"},
-		{"foreign suffix", func(r *Request) { r.Domain = "shop.example.com" }, "must end with"},
 		{"port used by a service", func(r *Request) { r.Port = 8000 }, "already used by the service Old"},
 		{"port used by a site", func(r *Request) { r.Port = 9999 }, "already used by the site busy.localhost"},
 		{"bad port", func(r *Request) { r.Port = 70000 }, "between 1 and 65535"},

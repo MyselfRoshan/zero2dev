@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.0.7
+
+### Simpler site addresses
+
+- **The site form asks for the address in two parts**, the name and an ending from a list, and shows the address the site will open at with what the ending needs (nothing, a hosts-file line, HTTPS). Pasting `shop.test` into the name splits it. The **New project** form uses the same field.
+- **Any ending works.** `shop.test` could not be created from the form before, although the daemon took it. An ending that real websites use gets a warning.
+- **Address settings are on the Sites page**, in one dialog: how addresses look (without a port number, with one, or your own ports), the ending for new sites, the hosts file, and folded under **Advanced** the site server and HTTPS. The Settings page links to it.
+- **The ending for new sites is one value.** Settings used to offer several "separated with spaces", which failed to save.
+- The **Enabled** checkbox is gone from the site form; the row's **Enable** and **Disable** do that.
+
+### Ports 80 and 443
+
+- **Use ports 80 and 443 for your sites.** Sites, **Address settings**: **Without a port number** checks both ports first. If a program holds one, the page names it (Internet Information Services and the World Wide Web Publishing Service, Apache, another nginx, a Windows service, a port range Windows keeps back for Hyper-V or Docker) and says in plain words how to free it. When both are free, **Save** switches the sites over. No administrator rights are needed: Windows only keeps these two ports back in the situations above. Zero2Dev's own site server holding them counts as fine.
+- **Go in a terminal keeps its build cache in the data folder.** The `go` and `gofmt` shims and the activate scripts now set `GOCACHE` next to `GOPATH`; without it Go filled `%LOCALAPPDATA%\go-build`. Your own `go env -w` file is left alone there.
+- **`GOBIN` on the Environment page.** A one-click variable for the default Go: the folder `go install` puts programs in (`data\go\path\bin`). A variable of the default Go named `GOPATH` or `GOCACHE` points into `data\go` the same way.
+- **The Command line section moved from Settings to the Environment page**, as the card **In one terminal, once** (the shims folder and the lines for Command Prompt and PowerShell).
+- **Where node, npm and npx come from sits on the Default versions row** of the Environment page (two options, shown once Vite+ is installed), not at the end of the list.
+- **A project's Stop switches its sites off**, as Start switched them on. Before, the sites stayed on after the services stopped and answered with an error page. Stop is also offered when only sites are on.
+- **Sites open without a port number.** A site on port 80 (http) or 443 (https) is shown and opened as `http://shop.localhost` / `https://shop.localhost`, not `...:80`.
+- **A service that cannot start because its port is taken says who holds it** ("port 3000 is already in use (held by Node.js, process 4321)").
+- **Saving Settings no longer fails with `invalid JSON: json: unknown field "portable"`.** The page sends back everything it read, and the daemon refused the `portable` part; it is accepted and ignored now (only a migration changes it).
+- API: `GET /api/sites/ports` says, for the two site-server ports (or ones you ask about), whether they are free, who holds them and what to do; see `docs/API.md`, "Amendment: 0.0.7".
+
+### Domains in the hosts file
+
+- **`shop.test` opens in your browser.** Sites, **Address settings**: turn it on and Zero2Dev keeps one `127.0.0.1` line per enabled site whose domain does not end in `.localhost` (those open by themselves) in the Windows hosts file, inside a block it marks itself. Nothing outside the block is touched; the file as it was is kept in `data\config\hosts.backup`.
+- **One Windows prompt, then none.** Changing that file needs administrator rights. Turning the setting on shows one Windows prompt that gives *your Windows user* permission to change this one file; after that Zero2Dev needs no administrator rights. **Undo** removes the lines and takes the permission back (a second prompt). If you say no at the prompt nothing changes.
+- **The lines follow your sites.** Add, rename, switch off or delete a site and the block is rewritten; nothing is written when it would not change.
+- The Sites page says, next to a site whose domain needs a line, that it opens only with one and where to turn it on.
+- API: `GET /api/hosts`, `POST /api/hosts/enable`, `POST /api/hosts/disable`, the event `hosts.changed` and the setting `hostsEnabled`; see `docs/API.md`, "Amendment: 0.0.7".
+
+### Share a site
+
+- **Show a site to someone outside this PC.** **Share** on a site's row gives it a public `https://....trycloudflare.com` address for **1, 4 or 8 hours** (4 is the default). It is a Cloudflare *quick tunnel*: free, no account, and the address is different every time. A panel under the site shows the address with **Copy link** and how long is left, next to **Stop sharing**, which ends it at once; the site is tagged **shared**. The address is shown as a link only when this PC can look it up: a brand-new address takes a few seconds to be known, and opening it too early gives *Server Not Found*. Until then the panel says it is waiting, and it tells you when the network's DNS cannot find the address at all.
+- **It ends by itself.** After the hours you chose, when you switch the site off or delete it, and when Zero2Dev quits: the tunnel program runs in a Windows job that closes with the daemon, so a shared site cannot stay public after Zero2Dev is gone.
+- **cloudflared is a new tool on the Runtimes page** (Tools): one portable program of about 55 MB, checked with the SHA-256 GitHub publishes. It is only used when you press Share; nothing is installed in Windows.
+- The dialog says plainly that anyone with the address can open the site and what it serves or passes on, and it says when cloudflared is not installed or the site server is not running.
+- API: `GET /api/tunnels`, `POST /api/sites/{id}/share`, `DELETE /api/sites/{id}/share` and the event `tunnel.changed`; see `docs/API.md`, "Amendment: 0.0.7".
+
 ## 0.0.6
 
 ### Python

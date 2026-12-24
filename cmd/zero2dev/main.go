@@ -26,6 +26,7 @@ import (
 	"zero2dev/internal/dbtools"
 	"zero2dev/internal/envreg"
 	"zero2dev/internal/events"
+	"zero2dev/internal/hosts"
 	"zero2dev/internal/installer"
 	"zero2dev/internal/jobs"
 	"zero2dev/internal/launch"
@@ -40,12 +41,13 @@ import (
 	"zero2dev/internal/supervisor"
 	"zero2dev/internal/tasks"
 	"zero2dev/internal/tray"
+	"zero2dev/internal/tunnel"
 	"zero2dev/internal/webui"
 	"zero2dev/internal/winpick"
 )
 
 // version is overridden with -ldflags "-X main.version=...".
-var version = "0.0.6"
+var version = "0.0.7"
 
 func main() {
 	setupOutput()
@@ -122,6 +124,18 @@ func run() error {
 		say("Editor data: %v", err)
 	}
 	site := sites.New(cfg.Home, st, hub, sup)
+	// The hosts file follows the sites when the user turned it on (Settings, Domains): once now, then after
+	// every config change (sites.Manager.Regenerate).
+	hostsMgr := hosts.New(cfg.Home, st, nil, hub)
+	site.Hosts = hostsMgr
+	// Sites can be shared for a few hours through cloudflared (Sites, Share); the tunnels end with the daemon.
+	tunnels := tunnel.New(cfg.Home, st, hub)
+	site.Tunnels = tunnels
+	go func() {
+		if err := hostsMgr.Sync(); err != nil {
+			say("hosts file: %v", err)
+		}
+	}()
 	inst := installer.New(cfg.Home, st, rt, hub)
 	inst.Bin = cfg.BinDir
 	inst.Version = version
@@ -208,7 +222,7 @@ func run() error {
 		EnvReport:  func(d store.Data) envreg.Report { return envreg.Inspect(cfg.Home, d) },
 		Quit:       quit,
 		Jobs:       jobReg, DB: dbm, Snapshots: snaps, Migrate: migr,
-		Tasks: taskMgr, NewProject: newProj, ProjectFile: projFile,
+		Tasks: taskMgr, NewProject: newProj, ProjectFile: projFile, Hosts: hostsMgr, Tunnels: tunnels,
 	})
 
 	httpSrv := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
@@ -262,6 +276,7 @@ func run() error {
 		}
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
+			tunnels.StopAll()
 			sup.StopAll(context.Background())
 			return err
 		}
@@ -270,6 +285,7 @@ func run() error {
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(sctx)
+	tunnels.StopAll() // a shared site must not stay public after the daemon is gone
 	// Children must never outlive the daemon.
 	// Databases get supervisor.DBGrace to shut down cleanly, so allow a bit more.
 	kctx, kcancel := context.WithTimeout(context.Background(), 30*time.Second)

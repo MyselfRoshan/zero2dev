@@ -134,12 +134,10 @@ export function joinProjectPath(parent: string, slug: string): string {
   return `${p}\\${slug}`;
 }
 
-export const defaultDomain = (slug: string, suffix: string): string => (slug ? `${slug}.${suffix || "localhost"}` : "");
-
 /** An empty domain means the default; else it is checked like the site form does. */
-export function projectDomainError(domain: string, suffixes: string[]): string | undefined {
+export function projectDomainError(domain: string): string | undefined {
   if (!domain.trim()) return undefined;
-  return validateDomain(domain, suffixes);
+  return validateDomain(domain);
 }
 
 /** An empty port means "a free one". */
@@ -199,12 +197,12 @@ export function buildRequest(f: Framework, form: CreateForm): NewProjectRequest 
 }
 
 /** Whether the plan can be asked for: the daemon answers 400 for a missing name or folder. */
-export function canPlan(form: CreateForm, suffixes: string[]): boolean {
+export function canPlan(form: CreateForm): boolean {
   return (
     !!form.framework &&
     !!slugify(form.name) &&
     isAbsolutePath(form.parent.trim()) &&
-    !projectDomainError(form.domain, suffixes) &&
+    !projectDomainError(form.domain) &&
     !projectPortError(form.port)
   );
 }
@@ -214,7 +212,6 @@ export type PlanPhase = "idle" | "loading" | "ready" | "error";
 /** Whether Create may be pressed, and when not, the one reason to show under the button. */
 export function createState(
   form: CreateForm,
-  suffixes: string[],
   plan: NewProjectPlan | null,
   phase: PlanPhase,
   busy = false,
@@ -225,7 +222,7 @@ export function createState(
   if (!form.parent.trim()) return { ok: false, reason: "Choose the folder the project goes in." };
   if (!isAbsolutePath(form.parent.trim()))
     return { ok: false, reason: "Use an absolute folder path, for example D:\\www." };
-  if (projectDomainError(form.domain, suffixes)) return { ok: false, reason: "Fix the domain." };
+  if (projectDomainError(form.domain)) return { ok: false, reason: "Fix the domain." };
   if (projectPortError(form.port)) return { ok: false, reason: "Fix the port." };
   if (busy) return { ok: false, reason: "Starting..." };
   if (phase === "error") return { ok: false, reason: "The plan could not be made. See the message on the right." };

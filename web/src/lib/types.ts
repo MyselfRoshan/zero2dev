@@ -161,6 +161,7 @@ export type RuntimeKind =
   | "rust"
   | "composer"
   | "viteplus"
+  | "cloudflared"
   | "caddy"
   | "nginx"
   | DatabaseKind
@@ -178,6 +179,7 @@ export const RUNTIME_KINDS: RuntimeKind[] = [
   "rust",
   "composer",
   "viteplus",
+  "cloudflared",
   "caddy",
   "nginx",
   ...DATABASE_KINDS,
@@ -313,6 +315,8 @@ export interface Settings {
   openBrowserOnStart: boolean;
   trustLocalCA: boolean;
   downloadProxy: string;
+  /** Zero2Dev keeps the sites' non-.localhost domains in the Windows hosts file (change it with enableHosts/disableHosts). */
+  hostsEnabled?: boolean;
   /** Which program serves the sites. Missing (older daemon) means caddy. */
   siteServer?: SiteServer;
   /** Dashboard colour scheme. Missing (older daemon) means system. */
@@ -321,6 +325,66 @@ export interface Settings {
   accent?: string;
   /** Which runtime caches live in the data folder; changed by Import only (0.0.5). */
   portable?: Portable;
+}
+
+/** A program that listens on a port (GET /api/sites/ports). */
+export interface PortHolder {
+  pid: number;
+  /** A friendly name: "nginx", "Internet Information Services (IIS)". */
+  name: string;
+  program?: string;
+  path?: string;
+  /** Zero2Dev's own site server. */
+  ours: boolean;
+}
+export interface PortReport {
+  port: number;
+  free: boolean;
+  /** Free, or held only by Zero2Dev's own site server. */
+  usable: boolean;
+  /** Windows keeps the port back although nothing listens on it. */
+  reserved: boolean;
+  holders: PortHolder[];
+  /** What to do, in plain words. */
+  advice: string[];
+}
+export interface PortsView {
+  /** The http port first, then the https port. */
+  ports: PortReport[];
+  ready: boolean;
+}
+
+/** A site that is shared through a Cloudflare quick tunnel (GET /api/tunnels). */
+export interface Tunnel {
+  siteId: string;
+  domain: string;
+  /** "" until cloudflared prints the address. */
+  url: string;
+  state: "starting" | "running" | "failed";
+  hours: number;
+  startedAt: string;
+  endsAt: string;
+  error?: string;
+  /** True once this PC can look the address up: cloudflared prints it a moment before that works. */
+  ready: boolean;
+  /** Why the address still cannot be looked up after about 45 seconds (the resolver's own words). */
+  problem?: string;
+}
+
+/** GET /api/hosts: the Windows hosts file and the domains Zero2Dev keeps in it. */
+export interface HostsStatus {
+  supported: boolean;
+  /** The user turned it on. */
+  enabled: boolean;
+  /** Zero2Dev may change the hosts file now. */
+  writable: boolean;
+  path: string;
+  /** What the block should hold (the enabled sites that are not *.localhost) and what it holds. */
+  wanted: string[];
+  entries: string[];
+  /** The hosts file as it was before the first change ("" when none). */
+  backup: string;
+  problem?: string;
 }
 
 export interface Portable {

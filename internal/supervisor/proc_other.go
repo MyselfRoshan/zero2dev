@@ -49,3 +49,5 @@ func (t *tree) close() {
 
 // usage: there is no job object off Windows, so no numbers (both stay 0).
 func (t *tree) usage() (cpuTime time.Duration, memBytes uint64, ok bool) { return 0, 0, false }
+
+func (t *tree) jobPIDs() []uintptr { return nil }

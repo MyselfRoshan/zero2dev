@@ -17,6 +17,7 @@ import (
 	"zero2dev/internal/apperr"
 	"zero2dev/internal/kinds"
 	"zero2dev/internal/model"
+	"zero2dev/internal/portcheck"
 	"zero2dev/internal/store"
 )
 
@@ -155,6 +156,25 @@ func (s *Supervisor) State(id string) string {
 	return st
 }
 
+// RunningPIDs returns the running service's main PID and the PIDs tracked in its Windows job.
+func (s *Supervisor) RunningPIDs(id string) []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.procs[id]
+	if p == nil || p.state != model.StateRunning || p.pid <= 0 {
+		return nil
+	}
+	pids := []int{p.pid}
+	if p.tree != nil {
+		for _, pid := range p.tree.jobPIDs() {
+			if pid != 0 && int(pid) != p.pid {
+				pids = append(pids, int(pid))
+			}
+		}
+	}
+	return pids
+}
+
 // Apply overlays runtime status onto a stored service definition.
 func (s *Supervisor) Apply(svc model.Service) model.Service {
 	s.mu.Lock()
@@ -242,7 +262,11 @@ func (s *Supervisor) start(id string, auto *crashState) error {
 	}
 	if svc.Port > 0 && !portFree(svc.Port) {
 		revert()
-		return apperr.Conflict("port %d is already in use", svc.Port)
+		holder := ""
+		if h := portcheck.HeldBy(svc.Port); h != "" {
+			holder = " (" + h + ")"
+		}
+		return apperr.Conflict("port %d is already in use%s", svc.Port, holder)
 	}
 	if err := checkExtraPorts(*svc, portFree); err != nil {
 		revert()

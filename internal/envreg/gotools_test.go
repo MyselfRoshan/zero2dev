@@ -46,6 +46,11 @@ func TestGoToolsGetShimsAndGoPath(t *testing.T) {
 	if !strings.Contains(goShim, `set "GOPATH=`+model.GoPath(home)+`"`) || !strings.Contains(goShim, `set "GOROOT=`) {
 		t.Fatalf("go.cmd: %q", goShim)
 	}
+	// and the build cache stays in the data folder (it would be %LOCALAPPDATA%\go-build otherwise), the
+	// user's own go env file is not replaced
+	if !strings.Contains(goShim, `set "GOCACHE=`+model.GoCache(home)+`"`) || strings.Contains(goShim, "GOENV") {
+		t.Fatalf("go.cmd must set GOCACHE and leave GOENV alone: %q", goShim)
+	}
 	// Every installed tool has a shim that runs it. A runtime's own shim wins a name.
 	for _, name := range []string{"air.cmd", "dlv.cmd", "gopls.cmd"} {
 		if !strings.Contains(files[name], filepath.Join(tools, strings.TrimSuffix(name, ".cmd")+".exe")) &&

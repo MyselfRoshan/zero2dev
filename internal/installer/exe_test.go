@@ -394,3 +394,34 @@ func installViteplus(t *testing.T, e *env, z []byte) model.Job {
 	}
 	return e.wait(t, j.ID)
 }
+
+// cloudflared is one portable program: the release asset (cloudflared-windows-amd64.exe) is only copied
+// in, under the name of the runtime's binary, and NOT run (the rustup type runs its program).
+func TestInstallPlainExeIsCopiedAndNotRun(t *testing.T) {
+	body := []byte("MZ cloudflared")
+	fake := &fakeRun{fn: func(context.Context, string, func(string)) error {
+		t.Fatal("a plain program must not be run")
+		return nil
+	}}
+	e := newEnv(t, map[string][]byte{"/cf/cloudflared-windows-amd64.exe": body})
+	e.in.Run = fake.run
+	entry := model.CatalogEntry{ID: "cloudflared-2026.12.0-windows-amd64", Kind: "cloudflared", Version: "2026.12.0", Name: "cloudflared 2026.12.0",
+		URL: e.srv.URL + "/cf/cloudflared-windows-amd64.exe", BinaryRelPath: "cloudflared.exe", Checksum: model.Checksum{Type: "sha256", Value: sum(body)},
+		OS: runtime.GOOS, Arch: runtime.GOARCH}
+	e.in.Catalog = func() ([]model.CatalogEntry, error) { return []model.CatalogEntry{entry}, nil }
+	j, err := e.in.Start(entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := e.wait(t, j.ID); done.State != "done" {
+		t.Fatalf("%+v", done)
+	}
+	bin := filepath.Join(e.in.Bin, entry.ID, "cloudflared.exe")
+	if b, err := os.ReadFile(bin); err != nil || string(b) != string(body) {
+		t.Fatalf("binary %v %q", err, b)
+	}
+	rs := e.rts.List()
+	if len(rs) != 1 || rs[0].Kind != "cloudflared" || rs[0].Binary != bin || rs[0].Version != "2026.12.0" || fake.calls != 0 {
+		t.Fatalf("runtime %+v calls=%d", rs, fake.calls)
+	}
+}

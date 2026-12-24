@@ -55,6 +55,20 @@ page.on("pageerror", (e) => {
   process.exitCode = 1;
 });
 
+// Setup that the UI has no button for goes straight to the API, with the same token the page uses.
+const apiCall = (method, route, body) =>
+  page.evaluate(
+    async ([method, route, body]) => {
+      const r = await fetch(route, {
+        method,
+        headers: { Authorization: "Bearer devtoken", "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return r.status === 204 ? null : r.json();
+    },
+    [method, route, body],
+  );
+
 await step("first run without token shows instructions", async () => {
   await page.goto(BASE + "/");
   await page.getByRole("heading", { name: /Open Zero2Dev from the daemon/ }).waitFor();
@@ -102,7 +116,7 @@ await step("runtimes: a card per kind, first check, version list per kind", asyn
   // prettier-ignore
   assert.deepEqual(kinds, [
     "node", "php", "go", "java", "python", "rust", // languages
-    "composer", "viteplus", // tools
+    "composer", "viteplus", "cloudflared", // tools
     "caddy", "nginx", // web servers
     "mariadb", "mysql", "postgres", "redis", // databases
     "mailpit", // mail
@@ -617,16 +631,55 @@ await step("php 8.4.1 and 7.1.33 side by side: default, per-service version, rem
   assert.equal(await php.locator("li[data-runtime]").count(), 1);
 });
 
+await step("sites: an unrelated edit preserves a split domain", async () => {
+  const site = await apiCall("POST", "/api/sites", {
+    name: "Split domain",
+    domain: "shop.test.localhost",
+    type: "proxy",
+    upstreamPort: 3000,
+  });
+  try {
+    await page.goto(BASE + "/#/sites");
+    const row = page.locator('tr[data-site="shop.test.localhost"]');
+    await row.getByRole("button", { name: "Edit Split domain" }).click();
+    await page.getByTestId("domain-url").getByText("http://shop.test.localhost:8080").waitFor();
+    await page.getByLabel("Name", { exact: true }).fill("Renamed site");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await row.getByText("Renamed site", { exact: true }).waitFor();
+  } finally {
+    await apiCall("DELETE", `/api/sites/${site.id}`);
+  }
+});
+
 await step("sites: caddy notice, create site, domain validation", async () => {
   await page.goto(BASE + "/#/sites");
   await page.getByText(/Sites need Caddy to run/).waitFor();
   await page.getByRole("button", { name: "New site" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Demo");
-  await page.getByLabel("Domain").fill("demo.example.com");
+  const address = page.getByLabel("Address", { exact: true });
+  const ending = page.getByRole("combobox", { name: "Address ending" });
+  assert.equal(await address.inputValue(), "demo", "the name part follows the site's name");
   await page.getByRole("combobox", { name: /^Service/ }).selectOption({ label: "Demo API (:3100)" });
+  await address.fill("demo..x");
   await page.getByRole("button", { name: "Create site" }).click();
-  await page.getByText(/must end with \.localhost/).waitFor();
-  await page.getByLabel("Domain").fill("demo.localhost");
+  await page.getByText(/Use letters, digits and hyphens/).waitFor();
+  // a whole address typed into the name part is taken apart
+  await address.fill("demo.test");
+  await address.blur();
+  assert.equal(await ending.inputValue(), "test");
+  await page
+    .getByTestId("domain-notes")
+    .getByText(/hosts file, which is off/)
+    .waitFor();
+  // any ending can be typed, and a real website's name is warned about
+  await ending.selectOption("__other");
+  await page.getByLabel("Other ending").fill("example.com");
+  await page
+    .getByTestId("domain-notes")
+    .getByText(/If demo\.example\.com is a real website/)
+    .waitFor();
+  await ending.selectOption("localhost");
+  await page.getByTestId("domain-url").getByText("http://demo.localhost:8080").waitFor();
   await page.getByRole("button", { name: "Create site" }).click();
   const row = page.locator('tr[data-site="demo.localhost"]');
   await row.waitFor();
@@ -653,44 +706,65 @@ await step("sites: caddy notice, create site, domain validation", async () => {
 });
 
 await step("settings: change and persist", async () => {
+  const dialog = page.getByTestId("address-settings");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  // Settings only links to the address settings, which open on the Sites page
   await page.goto(BASE + "/#/settings");
-  await page.getByLabel("HTTP proxy port").waitFor();
-  await page.waitForFunction(() => document.querySelector("input[inputmode=numeric]")?.value === "8080");
+  await page.getByRole("link", { name: "Open address settings" }).click();
+  await dialog.waitFor();
+  assert.ok(await dialog.getByRole("radio", { name: /With a port number/ }).isChecked(), "8080 and 8443");
+  await dialog.getByRole("radio", { name: /Custom ports/ }).check();
+  await dialog.getByLabel("HTTP port", { exact: true }).fill("8081");
+  await dialog.getByLabel("HTTPS port", { exact: true }).fill("8081");
+  await save.click();
+  await page.getByText(/must differ/).waitFor();
+  await dialog.getByLabel("HTTPS port", { exact: true }).fill("8444");
+  await dialog.getByText("Advanced: site server and HTTPS").click();
+  // without trust, the certificate path is explained on request
+  await dialog.getByText("How to trust it yourself").click();
+  await dialog.getByText("D:\\zero2dev\\bin\\data\\caddy\\data\\caddy\\pki\\authorities\\local\\root.crt").waitFor();
+  await dialog.getByLabel("Let Caddy trust its local certificate authority").check();
+  await dialog.getByText(/changes the Windows certificate store/).waitFor();
+  await shot(page, "07c-address-settings");
+  await save.click();
+  await page.getByText("Address settings saved.").waitFor();
+  await dialog.waitFor({ state: "detached" });
+  await page.getByTestId("address-button").click();
+  assert.equal(await dialog.getByLabel("HTTP port", { exact: true }).inputValue(), "8081");
+  await dialog.getByText("Advanced: site server and HTTPS").click();
+  assert.ok(await dialog.getByLabel("Let Caddy trust its local certificate authority").isChecked());
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(BASE + "/#/settings");
+  const proxy = page.getByLabel("Download proxy (optional)");
+  await proxy.waitFor();
   // Save only shows up with unsaved changes; Discard puts the saved values back
   assert.equal(await page.getByRole("button", { name: "Save settings" }).count(), 0);
-  await page.getByLabel("HTTP proxy port").fill("9999");
+  await proxy.fill("half typed");
   await page.getByRole("region", { name: "Unsaved changes" }).waitFor();
-  page.once("dialog", (dialog) => dialog.dismiss());
+  page.once("dialog", (d) => d.dismiss());
   await page.evaluate(() => {
     location.hash = "#/runtimes";
   });
   await page.waitForFunction(() => location.hash === "#/settings");
-  assert.equal(await page.getByLabel("HTTP proxy port").inputValue(), "9999");
+  assert.equal(await proxy.inputValue(), "half typed");
   await page.getByRole("button", { name: "Discard" }).click();
-  assert.equal(await page.getByLabel("HTTP proxy port").inputValue(), "8080");
+  assert.equal(await proxy.inputValue(), "");
   await page.getByRole("region", { name: "Unsaved changes" }).waitFor({ state: "detached" });
-  // without trust, the certificate path is explained on request
-  await page.getByText("How to trust it yourself").click();
-  await page.getByText("D:\\zero2dev\\bin\\data\\caddy\\data\\caddy\\pki\\authorities\\local\\root.crt").waitFor();
-  await page.getByLabel("HTTP proxy port").fill("8081");
-  await page.getByLabel("HTTPS proxy port").fill("8081");
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await page.getByText(/must differ/).waitFor();
-  await page.getByLabel("HTTPS proxy port").fill("8444");
-  // download proxy validation, then valid proxy + trust local CA
-  await page.getByLabel("Download proxy (optional)").fill("proxy.corp:8080");
+  // download proxy validation, then a valid proxy
+  await proxy.fill("proxy.corp:8080");
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.getByText(/must start with http/).waitFor();
-  await page.getByLabel("Download proxy (optional)").fill("http://proxy.corp:8080");
-  await page.getByLabel("Let Caddy trust its local certificate authority").check();
-  await page.getByText(/changes the Windows certificate store/).waitFor();
+  await proxy.fill("http://proxy.corp:8080");
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.getByText("Settings saved.").waitFor();
   await page.getByRole("region", { name: "Unsaved changes" }).waitFor({ state: "detached" });
   await page.reload();
-  await page.waitForFunction(() => document.querySelector("input[inputmode=numeric]")?.value === "8081");
-  assert.equal(await page.getByLabel("Download proxy (optional)").inputValue(), "http://proxy.corp:8080");
-  assert.ok(await page.getByLabel("Let Caddy trust its local certificate authority").isChecked());
+  await page.waitForFunction(() => document.querySelector('input[aria-describedby="proxy-help"]')?.value);
+  assert.equal(await proxy.inputValue(), "http://proxy.corp:8080");
+  const stored = await apiCall("GET", "/api/settings");
+  assert.equal(stored.proxyHttpPort, 8081, "saving Settings keeps the address settings");
+  assert.equal(stored.trustLocalCA, true);
   // portable block
   assert.equal(await page.getByTestId("data-folder").textContent(), "D:\\zero2dev\\bin\\data");
   await page.getByText(/Move the whole folder to move Zero2Dev/).waitFor();
@@ -736,7 +810,7 @@ await step("reconnect: daemon outage shows banner, recovers with fresh ticket", 
 await step("dashboard with data + dark mode + narrow width", async () => {
   await page.goto(BASE + "/#/dashboard");
   await page.locator(".svc").first().waitFor();
-  await page.getByText("v0.0.6").waitFor();
+  await page.getByText("v0.0.7").waitFor();
   await shot(page, "01-dashboard");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot(page, "09-dashboard-dark");
@@ -1126,19 +1200,6 @@ await step(
 );
 
 // ---- 0.0.4: bulk buttons, projects, start order, crash restart, .env file, terminal, command line ----
-// Setup that the UI has no button for goes straight to the API, with the same token the page uses.
-const apiCall = (method, route, body) =>
-  page.evaluate(
-    async ([method, route, body]) => {
-      const r = await fetch(route, {
-        method,
-        headers: { Authorization: "Bearer devtoken", "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      return r.status === 204 ? null : r.json();
-    },
-    [method, route, body],
-  );
 const customService = (name, extra = {}) => ({
   name,
   kind: "custom",
@@ -1360,18 +1421,24 @@ await step("a crashed service shows a notice on the dashboard", async () => {
   await apiCall("DELETE", `/api/services/${svc.id}`);
 });
 
-await step("settings: Command line shows the shims folder and points at the Environment page", async () => {
-  await page.goto(BASE + "/#/settings");
-  const cli = page.getByTestId("cli-section");
-  await cli.waitFor();
-  const text = async (id) => (await cli.getByTestId(id).textContent()).trim();
-  assert.equal(await text("shims-dir"), "D:\\zero2dev\\bin\\data\\shims");
-  assert.equal(await text("activate-cmd"), 'call "D:\\zero2dev\\bin\\data\\shims\\activate.cmd"');
-  assert.equal(await text("activate-ps1"), ". 'D:\\zero2dev\\bin\\data\\shims\\activate.ps1'");
-  assert.equal(await page.getByTestId("register-path").count(), 0, "the single switch is gone");
-  await cli.getByTestId("env-link").getByRole("link", { name: "Environment page" }).click();
-  await page.getByTestId("env-path-card").waitFor();
-});
+await step(
+  "environment: 'In one terminal, once' shows the shims folder and the activate lines; Settings has no Command line",
+  async () => {
+    await page.goto(BASE + "/#/settings");
+    await page.getByLabel("Download proxy (optional)").waitFor();
+    assert.equal(await page.getByTestId("cli-section").count(), 0, "the section moved to the Environment page");
+    assert.equal(await page.getByRole("link", { name: "Command line" }).count(), 0, "and its tab is gone");
+    assert.equal(await page.getByTestId("register-path").count(), 0, "the single switch is gone");
+    await page.goto(BASE + "/#/environment");
+    const cli = page.getByTestId("cli-section");
+    await cli.waitFor();
+    const text = async (id) => (await cli.getByTestId(id).textContent()).trim();
+    assert.equal(await text("shims-dir"), "D:\\zero2dev\\bin\\data\\shims");
+    assert.equal(await text("activate-cmd"), 'call "D:\\zero2dev\\bin\\data\\shims\\activate.cmd"');
+    assert.equal(await text("activate-ps1"), ". 'D:\\zero2dev\\bin\\data\\shims\\activate.ps1'");
+    await page.getByTestId("env-path-card").waitFor();
+  },
+);
 
 await step("environment: nothing is on by default, Quick start stages the default versions for review", async () => {
   await page.goto(BASE + "/#/environment");
@@ -1510,6 +1577,10 @@ await step(
     "viteplus",
     "usage",
     "projectfile",
+    "ports",
+    "govars",
+    "hosts",
+    "tunnel",
   ]) {
     const { default: steps } = await import(`./steps/${f}.mjs`);
     await steps(t);

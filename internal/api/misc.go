@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -60,6 +61,11 @@ type settingsInput struct {
 	SiteServer         *string `json:"siteServer"`
 	Theme              *string `json:"theme"`
 	Accent             *string `json:"accent"`
+	// Portable is accepted and ignored: only a migration changes it, and the UI echoes the whole
+	// Settings object (which has it once a migration ran) back on Save.
+	Portable json.RawMessage `json:"portable"`
+	// HostsEnabled is accepted and ignored for the same reason: POST /api/hosts/enable and /disable change it.
+	HostsEnabled json.RawMessage `json:"hostsEnabled"`
 }
 
 var accentRE = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)

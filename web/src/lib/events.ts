@@ -12,6 +12,8 @@ export const EVENT_TYPES = [
   "sites.changed",
   "projects.changed",
   "environment.changed",
+  "hosts.changed",
+  "tunnel.changed",
   "service.crashed",
   "snapshots.changed",
   "migrations.changed",
