@@ -24,8 +24,9 @@ const mock = spawn(process.execPath, [path.resolve(import.meta.dirname, "../mock
 });
 await new Promise((resolve) => mock.stdout.once("data", resolve));
 
-const browser = await chromium.launch();
+let browser;
 try {
+  browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
   context.setDefaultTimeout(15000);
   const page = await context.newPage();
@@ -163,6 +164,9 @@ try {
   await page.getByLabel("Download proxy").fill("http://proxy.company.com:8080");
   await shot("10-settings");
 } finally {
-  await browser.close();
-  mock.kill();
+  try {
+    await browser?.close();
+  } finally {
+    mock.kill();
+  }
 }

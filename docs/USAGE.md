@@ -304,7 +304,15 @@ Zero2Dev changes and deletes only the DNS records that point at its own tunnel: 
 3. Press **Share** on the row of a started site, choose **My domain**, type the address and press **Save**.
 4. In Cloudflare, add a public hostname to the tunnel with the values the dialog shows: the hostname, type **HTTP** and the service URL (`http://127.0.0.1:8080` unless you changed the port).
 
-Close any other program that runs the same token, for example a `cloudflared tunnel run --token ...` window: Cloudflare would give it part of your visitors. If you move to an API token later, save the name of each site again, so that Zero2Dev makes its DNS record.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b1e919216029d98d16a397fa410459794f17816d58064165c6ca2842895fdaa9 -->
+
+Close any other program that runs the same token, for example a `cloudflared tunnel run --token ...` window: Cloudflare would give it part of your visitors.
+
+**Moving to an API token.** Saving the API token leaves existing DNS records in place. Before saving a site's address again in Zero2Dev, remove the CNAME for that hostname in Cloudflare DNS if it points to the manually configured tunnel, or choose a different hostname. Removing the CNAME interrupts the old address until the new setup is complete. Press **Save** in Zero2Dev to create the DNS record for the automatic tunnel.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Good to know.**
 
