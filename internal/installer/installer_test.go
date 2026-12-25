@@ -158,7 +158,7 @@ func TestInstallZipWithShasums(t *testing.T) {
 		t.Fatal("second install should conflict")
 	}
 	// deleting an installed runtime removes the folder
-	if err := e.rts.Delete(rs[0].ID); err != nil {
+	if err := e.rts.Delete(rs[0].ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(e.home, "bin", "fake-1")); !os.IsNotExist(err) {

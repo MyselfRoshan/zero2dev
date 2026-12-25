@@ -114,7 +114,7 @@ func TestDefaultSwitchAndPromotionOnRemove(t *testing.T) {
 		t.Fatalf("unknown id: %v", err)
 	}
 	// Removing the default promotes the other version of that kind.
-	if err := e.rts.Delete(b.RuntimeID); err != nil {
+	if err := e.rts.Delete(b.RuntimeID, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range e.rts.List() {
@@ -130,7 +130,7 @@ func TestDefaultSwitchAndPromotionOnRemove(t *testing.T) {
 		d.Services = append(d.Services, model.Service{ID: "svc_1", Name: "legacy-site", Kind: "php", RuntimeID: a.RuntimeID})
 		return nil
 	})
-	if err := e.rts.Delete(a.RuntimeID); err == nil || apperr.From(err).Status != 409 || !strings.Contains(err.Error(), "legacy-site") {
+	if err := e.rts.Delete(a.RuntimeID, false); err == nil || apperr.From(err).Status != 409 || !strings.Contains(err.Error(), "legacy-site") {
 		t.Fatalf("want 409 naming the service, got %v", err)
 	}
 }
