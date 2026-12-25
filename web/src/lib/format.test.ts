@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { fmtCpu, fmtMem, usageText } from "./format";
+import { fmtCpu, fmtMem, fmtMoment, usageText } from "./format";
 
 describe("fmtMem", () => {
   it("picks KB, MB or GB", () => {
@@ -35,5 +35,19 @@ describe("usageText", () => {
     for (const state of ["stopped", "starting", "stopping", "failed"]) {
       expect(usageText({ state, cpu: 5, memBytes: 99 })).toEqual({ cpu: "-", mem: "-" });
     }
+    // started, but not measured yet
+    expect(usageText({ state: "running", cpu: 0, memBytes: 0 })).toEqual({ cpu: "-", mem: "-" });
+  });
+});
+
+describe("fmtMoment", () => {
+  it("leaves the date out for today", () => {
+    const now = new Date(2026, 11, 24, 18, 30).getTime();
+    const at = new Date(2026, 11, 24, 9, 5, 7);
+    expect(fmtMoment(at.toISOString(), now)).toBe(at.toLocaleTimeString());
+    const older = new Date(2026, 11, 23, 9, 5, 7);
+    expect(fmtMoment(older.toISOString(), now)).toBe(older.toLocaleString());
+    expect(fmtMoment(null)).toBe("");
+    expect(fmtMoment("nonsense")).toBe("");
   });
 });

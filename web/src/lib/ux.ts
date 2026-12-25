@@ -1,6 +1,6 @@
 // Pure helpers behind the simplified UI: the getting-started checklist, friendly service
 // kinds, the readable command line and the "points to" choice of the site form.
-import { isDatabase, kindLabel } from "./catalog";
+import { isDatabase, KIND_SUMMARY, kindLabel } from "./catalog";
 import type { Runtime, Service, Site, SiteType, SitesBulkResult, StartAllResult, StopAllResult } from "./types";
 
 // ---- getting started ----
@@ -57,6 +57,42 @@ export function setupSteps(counts: { runtimes: number; services: number; sites: 
 /** Label of a service kind in the form and lists: "Node.js", "Custom command". */
 export function serviceKindLabel(k: string): string {
   return k === "custom" ? "Custom command" : kindLabel(k);
+}
+
+/** Running or on its way: what Stop acts on. */
+export const isActive = (s: Pick<Service, "state">): boolean => s.state === "running" || s.state === "starting";
+
+/** The browser address of a service; databases have none (they are not web servers). */
+export function serviceUrl(s: Pick<Service, "kind" | "port">): string | null {
+  return s.port > 0 && !isDatabase(s.kind) ? `http://127.0.0.1:${s.port}` : null;
+}
+
+/**
+ * What a service is, in one line: "PHP in C:\\work\\shop". One without a folder of yours (a database, the site
+ * server) says what it does instead.
+ */
+export function serviceAbout(s: Pick<Service, "kind" | "cwd">, ownFolder: boolean): string {
+  if (ownFolder && s.cwd) return `${serviceKindLabel(s.kind)} in ${s.cwd}`;
+  return KIND_SUMMARY[s.kind] ?? serviceKindLabel(s.kind);
+}
+
+export type ServiceFilter = "all" | "running" | "stopped" | "failed";
+
+/** Whether a service is in a filter of the Services page; one on its way up counts as running. */
+export function inFilter(s: Pick<Service, "state">, f: ServiceFilter): boolean {
+  if (f === "all") return true;
+  if (f === "running") return isActive(s);
+  if (f === "failed") return s.state === "failed";
+  return s.state === "stopped" || s.state === "stopping";
+}
+
+/** Whether a service matches the search of the Services page: name, type, port or folder. */
+export function matchesService(s: Pick<Service, "name" | "kind" | "port" | "cwd">, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [s.name, serviceKindLabel(s.kind), s.port > 0 ? String(s.port) : "", s.cwd].some((x) =>
+    x.toLowerCase().includes(q),
+  );
 }
 
 /** The runtime a service would use: its own pick, else the default (or first) of its kind. */
@@ -193,28 +229,6 @@ export function deleteServiceMessage(s: Pick<Service, "kind" | "id">, running: b
   return `${what} This cannot be undone.`;
 }
 
-// ---- remembered view choices ----
-
-export type RuntimeView = "list" | "grid";
-const VIEW_KEY = "zero2dev.runtimes.view";
-
-/** The Runtimes page layout the user picked last (list when none, or storage is unavailable). */
-export function getRuntimeView(storage?: Pick<Storage, "getItem">): RuntimeView {
-  try {
-    return (storage ?? globalThis.localStorage)?.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
-  } catch {
-    return "list";
-  }
-}
-
-export function setRuntimeView(v: RuntimeView, storage?: Pick<Storage, "setItem">): void {
-  try {
-    (storage ?? globalThis.localStorage)?.setItem(VIEW_KEY, v);
-  } catch {
-    /* private mode: the choice lasts for this page only */
-  }
-}
-
 // ---- stop all ----
 
 /** What to tell the user after "Stop all": a toast kind and its sentence. */
@@ -243,9 +257,9 @@ export function startAllMessage(r: StartAllResult): { kind: "info" | "success" |
   return { kind: "success", text: n === 1 ? "Started 1 service." : `Started ${n} services.` };
 }
 
-/** What to tell the user after "Enable all" / "Disable all" on the sites. */
+/** What to tell the user after "Start all" / "Stop all" on the sites. */
 export function sitesBulkMessage(r: SitesBulkResult, on: boolean): { kind: "info" | "success"; text: string } {
-  if (r.changed === 0) return { kind: "info", text: `All sites are already ${on ? "enabled" : "disabled"}.` };
+  if (r.changed === 0) return { kind: "info", text: `All sites are already ${on ? "started" : "stopped"}.` };
   const what = r.changed === 1 ? "1 site" : `${r.changed} sites`;
-  return { kind: "success", text: `${on ? "Enabled" : "Disabled"} ${what}.` };
+  return { kind: "success", text: `${on ? "Started" : "Stopped"} ${what}.` };
 }

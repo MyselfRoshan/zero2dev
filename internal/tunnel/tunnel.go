@@ -182,7 +182,7 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 		return Tunnel{}, apperr.NotFound("site %s not found", siteID)
 	}
 	if !site.Enabled {
-		return Tunnel{}, apperr.Conflict("Switch the site on first: a site that is off cannot be shared")
+		return Tunnel{}, apperr.Conflict("Start the site first: a stopped site cannot be shared")
 	}
 	bin := ""
 	for _, r := range d.Runtimes {

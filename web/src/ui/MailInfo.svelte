@@ -57,10 +57,8 @@
 
 <style>
   .mail {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
   .mail h3 {
     margin: 0;
@@ -68,7 +66,7 @@
   }
   dl {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 10px 20px;
     margin: 0;
   }
@@ -77,8 +75,8 @@
   }
   dt {
     font-size: 12px;
+    line-height: 20px;
     color: var(--muted);
-    font-weight: 600;
   }
   dd {
     margin: 0;
@@ -100,10 +98,5 @@
     white-space: pre;
     overflow-x: auto;
     max-width: 100%;
-  }
-  @media (max-width: 560px) {
-    dl {
-      grid-template-columns: 1fr 1fr;
-    }
   }
 </style>

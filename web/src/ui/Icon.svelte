@@ -29,7 +29,6 @@
   import folder from "@iconify-icons/lucide/folder-open";
   import info from "@iconify-icons/lucide/info";
   import power from "@iconify-icons/lucide/power";
-  import grid from "@iconify-icons/lucide/layout-grid";
   import list from "@iconify-icons/lucide/list";
   import help from "@iconify-icons/lucide/circle-help";
   import book from "@iconify-icons/lucide/book-open";
@@ -61,17 +60,24 @@
   import userPlus from "@iconify-icons/lucide/user-plus";
   import history from "@iconify-icons/lucide/history";
   import move from "@iconify-icons/lucide/arrow-right-left";
+  import importIcon from "@iconify-icons/lucide/import";
+  import chevronRight from "@iconify-icons/lucide/chevron-right";
+  import enter from "@iconify-icons/lucide/corner-down-left";
+  import filter from "@iconify-icons/lucide/list-filter";
+  import wrap from "@iconify-icons/lucide/wrap-text";
   import share from "@iconify-icons/lucide/share-2";
+  import update from "@iconify-icons/lucide/circle-arrow-up";
 
   type Props = { name: string; size?: number; label?: string };
   let { name, size = 16, label }: Props = $props();
   const icons = {
     dashboard, services, runtimes, sites, logs, settings, play, stop, restart, plus, trash, edit,
     external, copy, check, x, download, search, pause, arrowDown, broom, alert, key, back, folder,
-    info, power, grid, list, help, book, activity, database, arrowRight, lightbulb, rocket, lifebuoy,
+    info, power, list, help, book, activity, database, arrowRight, lightbulb, rocket, lifebuoy,
     circleCheck, clock, compass, playCircle, sun, moon, monitor, palette, projects, terminal, variable,
     chevronUp, chevronDown, reorder, undo, sparkles,
     eye, eyeOff, upload, userPlus, history, move, share,
+    import: importIcon, chevronRight, enter, filter, wrap, update,
   };
   const icon = $derived(icons[name as keyof typeof icons]);
 </script>

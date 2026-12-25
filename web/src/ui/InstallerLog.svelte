@@ -1,8 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { api } from "../lib/api";
   import { tailLines } from "../lib/installer";
   import { errMessage, toast } from "../lib/store.svelte";
   import Icon from "./Icon.svelte";
+
+  /** Buttons that go in front of its own. */
+  let { children }: { children?: Snippet } = $props();
 
   let open = $state(false);
   let lines = $state<string[] | null>(null);
@@ -41,10 +45,13 @@
 </script>
 
 <div class="ilog">
-  <button class="btn sm" type="button" aria-expanded={open} aria-controls={uid} onclick={toggle}>
-    <Icon name="logs" size={14} />
-    {open ? "Hide installer log" : "Show installer log"}
-  </button>
+  <div class="row wrap">
+    {@render children?.()}
+    <button class="btn sm" type="button" aria-expanded={open} aria-controls={uid} onclick={toggle}>
+      <Icon name="logs" size={14} />
+      {open ? "Hide installer log" : "Show installer log"}
+    </button>
+  </div>
   {#if open}
     <div class="panel" id={uid}>
       <div class="bar">

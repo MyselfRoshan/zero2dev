@@ -10,6 +10,14 @@ export function fmtDateTime(ts: string | null): string {
   return isNaN(d.getTime()) ? "" : d.toLocaleString();
 }
 
+/** The time for a moment of today, the date and time for an older one. */
+export function fmtMoment(ts: string | null, now = Date.now()): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  return d.toDateString() === new Date(now).toDateString() ? d.toLocaleTimeString() : d.toLocaleString();
+}
+
 export function fmtUptime(sec: number): string {
   if (sec < 60) return `${Math.floor(sec)}s`;
   const m = Math.floor(sec / 60);
@@ -56,8 +64,9 @@ export function fmtMem(bytes: number): string {
   return `${(b / GB).toFixed(1)} GB`;
 }
 
-/** The CPU and memory texts of a service: numbers while it runs, "-" otherwise. */
+/** The CPU and memory texts of a service: numbers while it runs, "-" otherwise. A running program always
+ *  uses memory, so none means that it has not been measured yet. */
 export function usageText(s: { state: string; cpu: number; memBytes: number }): { cpu: string; mem: string } {
-  if (s.state !== "running") return { cpu: "-", mem: "-" };
+  if (s.state !== "running" || !(s.memBytes > 0)) return { cpu: "-", mem: "-" };
   return { cpu: fmtCpu(s.cpu), mem: fmtMem(s.memBytes) };
 }

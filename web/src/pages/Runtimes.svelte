@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { onMount, untrack } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { ago, fmtDateTime } from "../lib/format";
-  import { onMount } from "svelte";
   import {
     app,
     attempt,
@@ -16,9 +16,8 @@
     refreshCatalog,
     toast,
   } from "../lib/store.svelte";
-  import { CARD_KINDS, filterKinds, kindLabel, RUNTIME_GROUPS, sourceErrors, type RuntimeFilter } from "../lib/catalog";
-  import { getRuntimeView, setRuntimeView, type RuntimeView } from "../lib/ux";
-  import { hashParam } from "../lib/router.svelte";
+  import { CARD_KINDS, filterKinds, kindLabel, RUNTIME_GROUPS, searchKinds, sourceErrors, updatesAvailable, type RuntimeFilter } from "../lib/catalog";
+  import { hashParam, router } from "../lib/router.svelte";
   import { adoptHref } from "../lib/migrate";
   import RuntimeKindCard from "./RuntimeKindCard.svelte";
   import { RUNTIME_KINDS, type CatalogEntry, type DetectedRuntime, type Runtime, type RuntimeKind } from "../lib/types";
@@ -43,24 +42,55 @@
 
   // Filters: everything, what is installed, or one group.
   const FILTER_IDS: string[] = ["all", "installed", ...RUNTIME_GROUPS.map((g) => g.id)];
-  // ?filter=installed (links from the dashboard) picks the filter.
-  let filter = $state<RuntimeFilter>(
-    FILTER_IDS.includes(hashParam("filter")) ? (hashParam("filter") as RuntimeFilter) : "all",
-  );
-  let view = $state<RuntimeView>(getRuntimeView());
-  function pickView(v: RuntimeView) {
-    view = v;
-    setRuntimeView(v);
-  }
-  const shown = $derived(new Set<string>(filterKinds(filter, lists.runtimes)));
+  const asked = hashParam("filter");
+  let filter = $state<RuntimeFilter>(FILTER_IDS.includes(asked) ? (asked as RuntimeFilter) : "all");
+  let query = $state(hashParam("find"));
+  /** The runtime a link asked for by name (?find=Caddy): its row opens by itself. */
+  let wanted = $state(hashParam("find"));
+  // ?filter=installed (the dashboard) and ?find=Caddy (Install Caddy, the search), also while the page is open.
+  $effect(() => {
+    void router.route;
+    const f = hashParam("filter");
+    const q = hashParam("find");
+    if (FILTER_IDS.includes(f)) filter = f as RuntimeFilter;
+    if (q) {
+      filter = "all";
+      query = q;
+      wanted = q;
+    }
+  });
+  const shown = $derived(new Set<string>(searchKinds(filterKinds(filter, lists.runtimes), query)));
   const installedKinds = $derived(filterKinds("installed", lists.runtimes).length);
   const FILTERS = $derived<{ id: RuntimeFilter; label: string; n?: number }[]>([
     { id: "all", label: "All" },
     { id: "installed", label: "Installed", n: installedKinds },
     ...RUNTIME_GROUPS.map((g) => ({ id: g.id, label: g.title })),
   ]);
-  const visibleGroups = $derived(RUNTIME_GROUPS.filter((g) => g.kinds.some((k) => shown.has(k))));
-  let showSourceProblems = $state(false);
+
+  // What you have comes first, then the rest by group; a chosen group stays together. A runtime installed here
+  // keeps its place until the page is opened again or filtered: nothing moves away under the pointer.
+  let mine = $state<Set<string>>(new Set());
+  $effect(() => {
+    void [app.loaded.runtimes, filter, query, router.route];
+    mine = new Set(untrack(() => lists.runtimes.map((r) => r.kind)));
+  });
+  const have = (k: string) => lists.runtimes.some((r) => r.kind === k);
+  const one = $derived(RUNTIME_GROUPS.find((g) => g.id === filter));
+  const top = $derived(one ? [] : CARD_KINDS.filter((k) => shown.has(k) && have(k) && (mine.has(k) || filter === "installed")));
+  const groups = $derived(
+    (one ? [one] : filter === "installed" ? [] : RUNTIME_GROUPS)
+      .map((g) => ({ ...g, kinds: g.kinds.filter((k) => shown.has(k) && !top.includes(k)) }))
+      .filter((g) => g.kinds.length > 0),
+  );
+  const showOther = $derived(hasOther && !query.trim() && !one);
+  const nothing = $derived(!top.length && !groups.length && !showOther);
+
+  // Every update that can be checked starts with one press; one without a checksum asks first, in its row.
+  const updates = $derived(updatesAvailable(lists.catalog, lists.runtimes));
+  const ready = $derived(updates.filter((u) => !u.unverified && jobs[installJobs[u.id]]?.state !== "running"));
+  async function updateAll() {
+    await Promise.all(ready.map((u) => installRuntime(u)));
+  }
 
   async function registerAll() {
     for (const d of detected ?? []) if (!known.has(d.binary.toLowerCase())) await registerDetected(d);
@@ -114,13 +144,50 @@
       rBusy = false;
     }
   }
-
 </script>
 
-<PageHead sub="The programs your services run on. Install as many versions as you like; each type has one default.">
-  <button class="btn" onclick={detect} disabled={detecting}><Icon name="search" /> {detecting ? "Detecting" : "Detect on this PC"}</button>
-  <button class="btn" onclick={() => (registering = true)}><Icon name="plus" /> Register by path</button>
-</PageHead>
+<div class="bar"><div class="toolbar">
+  <label class="find">
+    <Icon name="search" size={14} />
+    <input type="search" placeholder="Find a runtime or a tool" aria-label="Find a runtime or a tool" bind:value={query} data-testid="rt-find" />
+  </label>
+  <!-- narrow windows: the same filters as a list, so they do not push the runtimes down -->
+  <select class="show" aria-label="Show" bind:value={filter}>
+    {#each FILTERS as f (f.id)}<option value={f.id}>{f.label}{f.n !== undefined ? ` (${f.n})` : ""}</option>{/each}
+  </select>
+  <div class="tools">
+    <button class="btn" type="button" onclick={() => refreshCatalog()} disabled={catalogInfo.refreshing} aria-busy={catalogInfo.refreshing}>
+      {#if catalogInfo.refreshing}<span class="spin" aria-hidden="true"></span> Checking...{:else}<Icon name="restart" size={14} /> Check for new versions{/if}
+    </button>
+    <button class="btn" type="button" onclick={detect} disabled={detecting}><Icon name="search" size={14} /> {detecting ? "Detecting" : "Detect on this PC"}</button>
+    <button class="btn" type="button" onclick={() => (registering = true)}><Icon name="plus" size={14} /> Register by path</button>
+  </div>
+  <div class="filters" role="group" aria-label="Show">
+    {#each FILTERS as f (f.id)}
+      <button type="button" class="chip" class:on={filter === f.id} aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>
+        {f.label}{#if f.n !== undefined}<span class="n">{f.n}</span>{/if}
+      </button>
+    {/each}
+  </div>
+</div></div>
+
+{#if sourceProblems.length}
+  <div class="notice warn src" role="status">
+    <Icon name="alert" />
+    <div class="grow">
+      {#if sourceProblems.length === 1}
+        <span>{sourceProblems[0]}, so the versions known before are shown.</span>
+      {:else}
+        <span>{sourceProblems.length} version lists could not be checked, so they show the versions known before.</span>
+        <details>
+          <summary>Which ones</summary>
+          <ul class="src-errors">{#each sourceProblems as line, i (i)}<li>{line}</li>{/each}</ul>
+        </details>
+      {/if}
+      <span>On a company network, set a download proxy in <a href="#/settings">Settings</a>.</span>
+    </div>
+  </div>
+{/if}
 
 {#if detected}
   <section class="card detect" aria-labelledby="det-h">
@@ -161,42 +228,28 @@
   </section>
 {/if}
 
-<div class="toolbar">
-  <div class="filters" role="group" aria-label="Show">
-    {#each FILTERS as f (f.id)}
-      <button type="button" class="chip" class:on={filter === f.id} aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>
-        {f.label}{#if f.n !== undefined}<span class="n">{f.n}</span>{/if}
-      </button>
-    {/each}
-  </div>
-  <div class="seg views" role="group" aria-label="Layout">
-    <button type="button" class:on={view === "list"} aria-pressed={view === "list"} onclick={() => pickView("list")} title="List"><Icon name="list" size={15} /><span>List</span></button>
-    <button type="button" class:on={view === "grid"} aria-pressed={view === "grid"} onclick={() => pickView("grid")} title="Grid"><Icon name="grid" size={15} /><span>Grid</span></button>
-  </div>
-  <div class="check-line">
-    <span class="muted small">
-      {#if catalogInfo.refreshing}Checking the publishers...{:else if catalogInfo.status?.checkedAt}<span title={fmtDateTime(catalogInfo.status.checkedAt)}>Version lists checked {ago(catalogInfo.status.checkedAt)}.</span>{:else}Version lists not checked yet.{/if}
-    </span>
-    <button class="btn sm" type="button" onclick={() => refreshCatalog()} disabled={catalogInfo.refreshing} aria-busy={catalogInfo.refreshing}>
-      {#if catalogInfo.refreshing}<span class="spin" aria-hidden="true"></span> Checking...{:else}<Icon name="restart" size={14} /> Check for new versions{/if}
-    </button>
-  </div>
-</div>
+{#snippet checked()}
+  <span class="checked muted small" title={catalogInfo.status?.checkedAt ? fmtDateTime(catalogInfo.status.checkedAt) : undefined}>
+    {catalogInfo.refreshing ? "Checking the publishers..." : catalogInfo.status?.checkedAt ? `Version lists checked ${ago(catalogInfo.status.checkedAt)}` : "Version lists not checked yet"}
+  </span>
+{/snippet}
 
-{#if sourceProblems.length}
-  <div class="notice warn src" role="status">
-    <Icon name="alert" />
-    <div class="grow">
-      <span>{sourceProblems.length === 1 ? "One version list" : `${sourceProblems.length} version lists`} could not be checked, so {sourceProblems.length === 1 ? "it shows" : "they show"} the versions known before. Check again later, or set a download proxy in <a href="#/settings">Settings</a>.</span>
-      <ul class="src-errors">
-        {#each sourceProblems as line (line)}<li>{line}</li>{/each}
-      </ul>
-    </div>
-  </div>
-{/if}
-
-<section aria-label="Runtimes">
-  {#each visibleGroups as g (g.id)}
+<section aria-label="Runtimes" class="lists">
+  {#if top.length || showOther}
+    <section class="group" aria-labelledby="g-installed" data-group="installed">
+      <div class="group-head">
+        <h2 id="g-installed">Installed</h2>
+        <span class="muted small">{updates.length ? `${updates.length} ${updates.length === 1 ? "update" : "updates"} available.` : "What your services and tools run on."}</span>
+        {@render checked()}
+        {#if ready.length > 1}<button class="btn sm" type="button" onclick={updateAll} title="Installs the new versions beside the ones you have" data-testid="update-all"><Icon name="update" size={14} /> Update all {ready.length}</button>{/if}
+      </div>
+      <div class="rows card">
+        {#each top as k (k)}<RuntimeKindCard kind={k} wanted={wanted.toLowerCase() === kindLabel(k).toLowerCase()} onimport={(e) => (importing = e)} />{/each}
+        {#if showOther}<RuntimeKindCard kind="other" onimport={(e) => (importing = e)} />{/if}
+      </div>
+    </section>
+  {/if}
+  {#each groups as g, i (g.id)}
     <section class="group" aria-labelledby="g-{g.id}" data-group={g.id}>
       <div class="group-head">
         <h2 id="g-{g.id}">{g.title}</h2>
@@ -204,22 +257,27 @@
           {g.text}
           {#if g.id === "servers"}<a href="#/sites?server">Choose which one on the Sites page.</a>{/if}
         </span>
+        {#if i === 0 && !top.length}{@render checked()}{/if}
       </div>
-      <div class={view === "grid" ? "tiles" : "rows card"}>
-        {#each g.kinds.filter((k) => shown.has(k)) as k (k)}<RuntimeKindCard kind={k} layout={view} onimport={(e) => (importing = e)} />{/each}
+      <div class="rows card">
+        {#each g.kinds as k (k)}<RuntimeKindCard kind={k} wanted={wanted.toLowerCase() === kindLabel(k).toLowerCase()} onimport={(e) => (importing = e)} />{/each}
       </div>
     </section>
   {/each}
-  {#if hasOther && (filter === "all" || filter === "installed")}
-    <section class="group" aria-labelledby="g-other" data-group="other">
-      <div class="group-head"><h2 id="g-other">Other</h2><span class="muted small">Programs you registered by path.</span></div>
-      <div class={view === "grid" ? "tiles" : "rows card"}><RuntimeKindCard kind="other" layout={view} onimport={(e) => (importing = e)} /></div>
-    </section>
+  {#if !nothing && query.trim()}
+    <!-- a link such as Install Caddy leads here with the field filled in: say why the list is short -->
+    <p class="muted small">Only what matches "{query.trim()}" is shown. <button class="linkish small" type="button" onclick={() => { query = ""; filter = "all"; }}>Show everything</button></p>
   {/if}
-  {#if visibleGroups.length === 0 && !(hasOther && filter === "installed")}
+  {#if nothing && query.trim()}
+    <div class="card empty">
+      <h2>Nothing matches "{query.trim()}"</h2>
+      <p>Zero2Dev can also run a program it does not download: use <b>Register by path</b>, or create a service of type Custom command.</p>
+      <button class="btn" type="button" onclick={() => { query = ""; filter = "all"; }}>Show everything</button>
+    </div>
+  {:else if nothing}
     <div class="card empty">
       <h2>Nothing installed yet</h2>
-      <p class="muted">Pick a runtime under <button class="linkish" type="button" onclick={() => (filter = "all")}>All</button> and press Install, or use <b>Detect on this PC</b> to add what you already have.</p>
+      <p class="muted">Press Install on a runtime under <button class="linkish" type="button" onclick={() => (filter = "all")}>All</button>, or use <b>Detect on this PC</b> to add what you already have.</p>
     </div>
   {/if}
 </section>
@@ -259,30 +317,43 @@
 {/if}
 
 <style>
-  .detect {
+  .bar {
+    container: rt-bar / inline-size;
     margin-bottom: 16px;
   }
-  .detect .panel-head {
-    gap: 10px;
-  }
-  .detect .foot {
-    padding-top: 8px;
-  }
-  .detect .adopt {
-    margin-left: 8px;
-  }
   .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px 16px;
+  }
+  .show {
+    display: none;
+  }
+  .find {
+    position: relative;
+    color: var(--muted);
+  }
+  .find > :global(svg) {
+    position: absolute;
+    top: 9px;
+    left: 11px;
+    pointer-events: none;
+  }
+  .find input {
+    padding-left: 32px;
+  }
+  .tools {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 16px;
-    margin-bottom: 14px;
+    justify-content: flex-end;
+    gap: 8px;
   }
   .filters {
     display: flex;
+    grid-column: 1 / -1;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   .chip {
     display: inline-flex;
@@ -302,15 +373,11 @@
     border-color: var(--accent);
     color: var(--accent-text);
   }
+  /* Chosen like the selected menu item: a filter is not the page's main action. */
   .chip.on {
-    background: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--accent-ink);
-  }
-  .chip.on:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
   }
   .chip:focus-visible {
     outline: 2px solid var(--accent);
@@ -324,36 +391,33 @@
     color: var(--muted);
   }
   .chip.on .n {
-    background: color-mix(in srgb, var(--accent-ink) 20%, transparent);
     color: inherit;
   }
-  @media (max-width: 560px) {
-    .filters {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      width: 100%;
-      padding-bottom: 2px;
-    }
-    .chip {
-      flex: none;
-    }
+  .detect {
+    margin-bottom: 16px;
   }
-  .check-line {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+  .detect .panel-head {
+    gap: 12px;
+  }
+  .detect .foot {
+    padding-top: 8px;
+  }
+  .detect .adopt {
+    margin-left: 8px;
   }
   .src {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
+  }
+  .src summary {
+    cursor: pointer;
   }
   .src-errors {
-    margin: 4px 0 0;
+    margin: 4px 0;
     padding-left: 18px;
     font-size: 12px;
   }
   .group {
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
   .group-head {
     display: flex;
@@ -365,49 +429,40 @@
   .group-head h2 {
     font-size: 16px;
   }
-  .rows {
-    overflow: hidden;
-  }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 12px;
-    align-items: stretch;
-  }
-  .views {
+  .checked {
     margin-left: auto;
   }
-  .views button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border: 0;
-    border-right: 1px solid var(--line);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    cursor: pointer;
+  .rows {
+    container: rt-rows / inline-size;
+    overflow: hidden;
   }
-  .views button:last-child {
-    border-right: 0;
-  }
-  .views button.on {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    font-weight: 600;
-  }
-  .views button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  @media (max-width: 560px) {
-    .views span {
+  @container rt-bar (max-width: 980px) {
+    .toolbar {
+      grid-template-columns: minmax(0, 1fr) minmax(120px, auto);
+      gap: 8px;
+    }
+    .show {
+      display: block;
+    }
+    .filters {
       display: none;
     }
+    .tools {
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+    }
   }
-  .toolbar .filters {
-    flex: 1 1 auto;
+  @container rt-bar (max-width: 480px) {
+    .toolbar {
+      grid-template-columns: minmax(0, 1fr) 120px;
+    }
+  }
+  @media (max-width: 560px) {
+    .checked {
+      margin-left: 0;
+    }
+    .group-head .btn {
+      margin-left: auto;
+    }
   }
 </style>

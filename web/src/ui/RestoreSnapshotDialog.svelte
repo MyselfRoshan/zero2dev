@@ -68,7 +68,7 @@
   <div class="dlg-body restore" data-testid="restore-dialog">
     <p>This puts {snap.scope === "project" ? `the project ${snap.project?.name ?? ""}` : snap.services[0]?.service.name ?? "the service"} back as it was on {fmtDateTime(snap.createdAt)}. What it holds now is replaced.</p>
     <ul class="changes" aria-label="What changes">
-      {#each changes as c (c)}<li>{c}</li>{/each}
+      {#each changes as c, i (i)}<li>{c}</li>{/each}
     </ul>
     {#if loadError}<div class="notice bad" role="alert"><Icon name="alert" /><span>Could not check the runtimes: {loadError}</span></div>{/if}
 

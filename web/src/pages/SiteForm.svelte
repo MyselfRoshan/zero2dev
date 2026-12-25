@@ -50,6 +50,16 @@
     if (!hostTouched) host = splitDomain(suggestDomain(name, "localhost"), ["localhost"]).host;
   }
 
+  // Choosing the service first is enough: the name and the domain follow it until they are typed.
+  function onService() {
+    const svc = lists.services.find((s) => s.id === serviceId);
+    if (svc && !name.trim()) {
+      name = svc.name;
+      onName();
+    }
+    revalidate();
+  }
+
   function build(): SiteInput {
     const up = parsePort(upstreamText);
     const svc = lists.services.find((s) => s.id === serviceId);
@@ -124,7 +134,7 @@
     {#if target === "service"}
       <div class="field"><label>
         <span class="label">Service</span>
-        <select bind:value={serviceId} aria-invalid={!!errors.serviceId}>
+        <select bind:value={serviceId} onchange={onService} aria-invalid={!!errors.serviceId}>
           <option value="">Choose a service</option>
           {#each withPort as s (s.id)}<option value={s.id}>{s.name} (:{s.port})</option>{/each}
         </select></label>

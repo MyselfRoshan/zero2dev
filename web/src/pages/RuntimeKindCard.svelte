@@ -1,293 +1,269 @@
 <script lang="ts">
+  // One runtime on the Runtimes page. Its row offers what you most likely want, ready to press: Install, Update or
+  // Open, with the progress in the same place. After an update it says what is left to do. Other versions, the
+  // default, removing and importing a file are in the part that folds out (ui/RuntimeVersions.svelte).
+  import { tick, untrack } from "svelte";
+  import { restartService } from "../lib/actions";
+  import { api, ApiError } from "../lib/api";
   import {
-    UNVERIFIED_MESSAGE,
-    isLaunchable,
     availability,
-    canMakeDefault,
-    CHECK_TEXT,
-    defaultSelection,
     isEntryInstalled,
-    kindLabel,
-    KIND_NOTE,
+    isLaunchable,
     KIND_SUMMARY,
-    noDownloadText,
-    optionGroups,
-    optionLabel,
+    kindLabel,
     runtimesOfKind,
     runtimeTitle,
-    sourceLabel,
     supportedForKind,
-    updatesAvailable,
+    UNVERIFIED_MESSAGE,
   } from "../lib/catalog";
-  import { api } from "../lib/api";
   import { siteServer } from "../lib/sites";
-  import { fmtDateTime } from "../lib/format";
+  import { defaultFollowers } from "../lib/snapshots";
   import {
     app,
     attempt,
+    catalogInfo,
     installJobs,
     jobs,
+    keepVersion,
     lists,
     loadRuntimes,
     loadStatus,
     makeDefaultRuntime,
-    tryInstall,
+    refreshCatalog,
     toast,
+    tryInstall,
+    updateNotes,
   } from "../lib/store.svelte";
   import type { CatalogEntry, Runtime, RuntimeKind } from "../lib/types";
-  import ConfirmDialog from "../ui/ConfirmDialog.svelte";
+  import { keepKey, nextStep, removeWarning, rowOffer, stepText, type UpdateStep } from "../lib/updates";
   import BringInNote from "../ui/BringInNote.svelte";
+  import ConfirmDialog from "../ui/ConfirmDialog.svelte";
   import Icon from "../ui/Icon.svelte";
-  import KindIcon from "../ui/KindIcon.svelte";
   import InstallFailure from "../ui/InstallFailure.svelte";
-  import Modal from "../ui/Modal.svelte";
+  import KindIcon from "../ui/KindIcon.svelte";
   import MakeDefaultDialog from "../ui/MakeDefaultDialog.svelte";
-  import { defaultFollowers } from "../lib/snapshots";
+  import RuntimeVersions from "../ui/RuntimeVersions.svelte";
 
-  let {
-    kind,
-    onimport,
-    layout = "list",
-  }: { kind: RuntimeKind; onimport: (entry: CatalogEntry) => void; layout?: "list" | "grid" } = $props();
+  type Props = {
+    kind: RuntimeKind;
+    onimport: (entry: CatalogEntry) => void;
+    /** A link came here for this one ("Manage Node.js"): what is installed starts folded out. */
+    wanted?: boolean;
+  };
+  let { kind, onimport, wanted = false }: Props = $props();
 
   const label = $derived(kindLabel(kind));
   const installed = $derived(runtimesOfKind(lists.runtimes, kind));
   const entries = $derived(supportedForKind(lists.catalog, kind));
   const avail = $derived(availability(lists.catalog, kind));
-  const groups = $derived(optionGroups(entries, kind));
-  const updates = $derived(updatesAvailable(lists.catalog, installed));
-  const selectId = $derived(`pick-${kind}`);
-
-  let selectedId = $state("");
-  // Until the user picks something, follow the newest version that is not installed yet.
-  let touched = $state(false);
-  $effect(() => {
-    const next = defaultSelection(entries, lists.runtimes, touched ? selectedId : undefined);
-    if (next !== selectedId) selectedId = next;
-  });
-  const selected = $derived(entries.find((e) => e.id === selectedId));
-  const isInstalled = $derived(!!selected && isEntryInstalled(selected, lists.runtimes));
-
-  const jobOf = (e: CatalogEntry) => (installJobs[e.id] ? jobs[installJobs[e.id]] : undefined);
-  const runningEntry = $derived(entries.find((e) => jobOf(e)?.state === "running"));
-  const runningJob = $derived(runningEntry ? jobOf(runningEntry) : undefined);
-  const failedJob = $derived(selected ? jobOf(selected) : undefined);
-  const failed = $derived(failedJob?.state === "failed");
+  const offer = $derived(rowOffer(kind, lists.catalog, lists.runtimes));
+  const step = $derived(nextStep(kind, lists, updateNotes));
   const serves = $derived((kind === "caddy" || kind === "nginx") && siteServer(app.settings) === kind);
 
-  // Every runtime is one line (its versions are chips in it) until it is opened with Manage or
-  // Install. An install in progress or a failed one opens it, so the details are never hidden.
-  let userOpen = $state<boolean | null>(null);
-  const open = $derived(layout === "grid" ? userOpen === true : (userOpen ?? (!!runningJob || failed)));
+  let open = $state(false);
+  // Only what is there when the link is followed: a runtime installed after that stays as it was.
+  $effect(() => {
+    if (wanted && app.loaded.runtimes) untrack(() => (open ||= installed.length > 0));
+  });
   const bodyId = $derived(`rt-body-${kind}`);
+  const more = $derived(
+    installed.length
+      ? { text: "Manage", name: `Manage ${label}` }
+      : entries.length > 1
+        ? { text: "Other versions", name: `Other versions of ${label}` }
+        : { text: "Details", name: `Details of ${label}` },
+  );
 
-  // ---- install: unverified confirm -> request ----
-  let confirmUnverified = $state(false);
-  let busy = $state(false);
+  // ---- installing ----
+  const jobOf = (e: CatalogEntry) => (installJobs[e.id] ? jobs[installJobs[e.id]] : undefined);
+  let asked = $state(""); // the request is on its way to the program
+  const busy = (e: CatalogEntry) => asked === e.id || jobOf(e)?.state === "running";
+  /** What is being installed now (an update of another line may wait behind it). */
+  const current = $derived(entries.find(busy));
+  const job = $derived(current && jobOf(current));
+  const percent = $derived(Math.round(job?.percent ?? 0));
+  const failed = $derived(entries.filter((e) => jobOf(e)?.state === "failed" && !isEntryInstalled(e, lists.runtimes)));
+  const next = $derived(current ?? offer.install ?? offer.update);
 
-  function begin() {
-    if (!selected) return;
-    if (selected.unverified) confirmUnverified = true;
-    else void run(false);
+  let unverified = $state<CatalogEntry | null>(null);
+  function begin(e: CatalogEntry) {
+    if (busy(e)) return;
+    if (e.unverified) unverified = e;
+    else void run(e, false);
   }
-  async function run(accept: boolean) {
-    const target = selected;
-    if (!target) return;
-    confirmUnverified = false;
-    busy = true;
-    const err = await tryInstall(target, { acceptUnverified: accept });
-    busy = false;
+  async function run(e: CatalogEntry, accept: boolean) {
+    unverified = null;
+    asked = e.id;
+    const err = await tryInstall(e, { acceptUnverified: accept });
+    asked = "";
     if (!err) return;
-    if (err.code === "unverified" && !accept) confirmUnverified = true;
+    if (err.code === "unverified" && !accept) unverified = e;
     else toast("error", err.message);
   }
 
-  // ---- open (editors and database tools are opened, not run as services) ----
-  const launchable = $derived(isLaunchable(kind));
+  // ---- open (editors and tools are opened, not run as services) ----
   async function openTool(r: Runtime) {
     await attempt(() => api.launchRuntime(r.id), `${runtimeTitle(r)} is opening.`);
   }
 
-  // ---- make default (0.0.5): asks first, with a snapshot offer, when services follow the default ----
+  // ---- the default: asks first, with a snapshot offer, when services follow it ----
   let makingDefault = $state<Runtime | null>(null);
   function askMakeDefault(r: Runtime) {
     if (defaultFollowers(r.kind, lists.services, lists.projects).services.length) makingDefault = r;
     else void makeDefaultRuntime(r.id);
   }
 
+  // ---- after an update ----
+  let restarting = $state(false);
+  async function restart(s: UpdateStep) {
+    restarting = true;
+    for (const svc of s.services) await restartService(svc);
+    restarting = false;
+  }
+
   // ---- remove ----
   let removing = $state<Runtime | null>(null);
   let removeBusy = $state(false);
-  async function confirmRemove() {
-    const r = removing;
-    if (!r) return;
+  /** A program runs from the folder of the runtime to remove: ask before ending it. */
+  let inUse = $state<{ runtime: Runtime; message: string } | null>(null);
+  async function remove(r: Runtime, stopProcesses: boolean) {
     removeBusy = true;
     // A 409 names the service that still uses it; attempt() shows that message as an error toast.
     const ok = await attempt(async () => {
-      await api.deleteRuntime(r.id);
+      try {
+        await api.deleteRuntime(r.id, stopProcesses);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "in_use")) throw e;
+        inUse = { runtime: r, message: e.message };
+        return false;
+      }
       return true;
-    }, `${r.name} removed.`);
+    });
+    if (ok) toast("success", `${r.name} removed.`);
     removeBusy = false;
-    removing = null;
     await loadRuntimes();
+    removing = null;
+    if (ok || stopProcesses) inUse = null;
     if (ok) void loadStatus();
+    void keepFocus();
   }
+  async function confirmRemove() {
+    if (removing) await remove(removing, false);
+  }
+
+  // ---- focus ----
+  // A button that did its work goes away (Install, Keep, Remove). The focus stays in the row then: on its button,
+  // or on the one that folds it out.
+  let root = $state<HTMLElement>();
+  let main = $state<HTMLButtonElement>();
+  let toggle = $state<HTMLButtonElement>();
+  async function keepFocus() {
+    await tick();
+    if (document.activeElement === document.body) (main ?? toggle)?.focus({ preventScroll: true });
+  }
+  let inside = false;
+  $effect.pre(() => {
+    void [current, offer, step, failed];
+    inside = !!root?.contains(document.activeElement);
+  });
+  $effect(() => {
+    void [current, offer, step, failed];
+    if (inside) void keepFocus();
+  });
 </script>
 
-<article class="rt" class:open={open && layout === "list"} class:tile={layout === "grid"} data-kind={kind} aria-labelledby="k-{kind}">
+<article class="rt" class:open bind:this={root} data-kind={kind} aria-labelledby="k-{kind}">
   <div class="head">
-    <KindIcon {kind} size={26} />
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the button beside it is the keyboard control) -->
-    <div class="name" onclick={(e) => { if (!(e.target as HTMLElement).closest("a")) userOpen = !open; }}>
-      <h3 id="k-{kind}" class="kind-title">{label}
-        {#if serves}<a class="badge accent serves" href="#/sites?server" title="Change the site server on the Sites page" data-testid="serves-sites">Serves your sites</a>{/if}
-      </h3>
-      <span class="muted small">{KIND_SUMMARY[kind] ?? ""}</span>
+    <KindIcon {kind} size={24} />
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the button at the end is the keyboard control) -->
+    <div class="name" onclick={(e) => { if (!(e.target as HTMLElement).closest("a")) open = !open; }}>
+      <h3 id="k-{kind}" title={KIND_SUMMARY[kind]}>{label}</h3>
+      {#if serves}<a class="badge accent" href="#/sites?server" title="Change the site server on the Sites page" data-testid="serves-sites">Serves your sites</a>{/if}
     </div>
-    <div class="versions" data-testid="count-{kind}">
-      {#if runningJob && runningEntry}
-        <span class="mini" role="status" aria-label="Installing {runningEntry.name}: {Math.round(runningJob.percent)}%">
-          <span class="spin" aria-hidden="true"></span> Installing {runningEntry.version}… {Math.round(runningJob.percent)}%
-        </span>
+    <div class="mid" data-testid="count-{kind}">
+      {#if current}
+        <div class="prog" role="group" aria-label="Installing {current.name}">
+          <div class="small"><span>Installing {current.version}: {job?.step || "Starting"}</span> <span class="mono muted">{percent}%</span></div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent} aria-label="{current.name} install progress"><span style:width="{percent}%"></span></div>
+        </div>
       {:else if installed.length}
-        <span class="sr-only">{installed.length} installed:</span>
-        {#each installed as r (r.id)}
-          <span class="vchip" class:def={r.default} title={r.default ? "The default version" : sourceLabel(r)}>{r.version || "unknown"}{#if r.default}<span class="tag">default</span>{/if}</span>
+        <span class="sr-only">Installed:</span>
+        {#each installed.slice(0, 3) as r (r.id)}
+          <span class="mono ver">{r.version || "unknown"}{#if r.default && installed.length > 1}<span class="tag">default</span>{/if}</span>
         {/each}
-        {#if updates.length}<span class="badge accent upd" title="Update available">Update {updates[0].version}</span>{/if}
-      {:else if failed}
-        <span class="badge failed"><span class="dot"></span>Install failed</span>
+        {#if installed.length > 3}<span class="muted small">and {installed.length - 3} more</span>{/if}
       {:else}
-        <span class="muted small not">Not installed</span>
+        <span class="sr-only">Not installed.</span>
+        <span class="sum muted small" title={KIND_SUMMARY[kind]}>{KIND_SUMMARY[kind] ?? ""}</span>
       {/if}
     </div>
-    <button type="button" class="btn sm toggle" data-tour="rt-toggle-{kind}" aria-expanded={open} aria-controls={bodyId} aria-label="{open && layout === 'list' ? 'Close' : installed.length ? 'Manage' : 'Install'} {label}"
-      onclick={() => (userOpen = !open)}>
-      {#if open && layout === "list"}Close{:else if installed.length}Manage{:else}<Icon name="download" size={14} /> Install…{/if}
+    <div class="acts">
+      {#if !open}
+        {#if next}
+          <button bind:this={main} class="btn sm go" type="button" aria-disabled={current ? "true" : undefined} onclick={() => begin(next)} data-tour="rt-install"
+            aria-label={current ? `Installing ${label} ${current.version}` : installed.length ? `Update ${label} to ${next.version}` : `Install ${label} ${next.version}`}>
+            {#if current}<span class="spin" aria-hidden="true"></span> Installing{:else}<Icon name={installed.length ? "update" : "download"} size={14} /> {installed.length ? "Update to" : "Install"} {next.version}{/if}
+          </button>
+        {:else if !installed.length && avail === "check"}
+          <button class="btn sm" type="button" onclick={() => refreshCatalog()} disabled={catalogInfo.refreshing}>Check for versions</button>
+        {:else if !installed.length && avail === "unsupported"}
+          <span class="muted small">No download for this PC</span>
+        {/if}
+        {#if offer.open}
+          {@const r = offer.open}
+          <button class="btn sm" type="button" onclick={() => openTool(r)} aria-label="Open {runtimeTitle(r)}"><Icon name="external" size={14} /> Open</button>
+        {/if}
+      {/if}
+    </div>
+    <button bind:this={toggle} class="btn sm ghost toggle" type="button" onclick={() => (open = !open)} aria-expanded={open} aria-controls={bodyId} aria-label={more.name} data-tour="rt-toggle-{kind}">
+      <span class="tt">{more.text}</span> <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
     </button>
   </div>
+
+  <div aria-live="polite">
+    {#if step}
+      {@const t = stepText(step)}
+      <div class="notice next" data-testid="update-next" data-step={step.do}>
+        <Icon name="circleCheck" />
+        <span class="grow tx"><b>{t.title}</b> {t.text}</span>
+        <span class="row wrap">
+          {#if step.do === "use"}
+            <button class="btn sm" type="button" onclick={() => askMakeDefault(step.to)} aria-label="Use {runtimeTitle(step.to)} from now on">Use {step.to.version} from now on</button>
+          {:else if step.do === "change"}
+            {#each step.services.slice(0, 2) as s (s.id)}<a class="btn sm" href="#/services/{encodeURIComponent(s.id)}/edit">Change {s.name}</a>{/each}
+          {:else if step.do === "restart"}
+            <button class="btn sm" type="button" disabled={restarting} onclick={() => restart(step)}><Icon name="restart" size={14} /> Restart {step.services.length === 1 ? step.services[0].name : `${step.services.length} services`}</button>
+          {:else}
+            <button class="btn sm" type="button" onclick={() => (removing = step.from)} aria-label="Remove {runtimeTitle(step.from)}, the old version"><Icon name="trash" size={14} /> Remove {step.from.version}</button>
+          {/if}
+          {#if step.do !== "restart"}<button class="btn sm ghost" type="button" onclick={() => keepVersion(keepKey(step.from, step.to))} aria-label="Keep {runtimeTitle(step.from)}">Keep {step.do === "remove" ? "it" : step.from.version}</button>{/if}
+        </span>
+      </div>
+    {/if}
+  </div>
+  {#each failed as e (e.id)}
+    {@const j = jobOf(e)}
+    {#if j}<div class="fail"><InstallFailure entry={e} job={j} onretry={() => begin(e)} onimport={() => onimport(e)} ondismiss={() => delete installJobs[e.id]} /></div>{/if}
+  {/each}
   <BringInNote {kind} />
 
-  {#if open && layout === "list"}{@render details()}{/if}
+  {#if open}
+    <RuntimeVersions {kind} id={bodyId} {busy} oninstall={begin} {onimport} onopen={openTool} ondefault={askMakeDefault} onremove={(r) => (removing = r)} />
+  {/if}
 </article>
 
-{#if open && layout === "grid"}
-  <Modal title={label} onclose={() => (userOpen = false)}>
-    <div class="dlg-body rt-dlg" data-kind-dialog={kind}>
-      <div class="dlg-sum">
-        <KindIcon {kind} size={30} />
-        <div class="grow">
-          <div class="muted">{KIND_SUMMARY[kind] ?? ""}</div>
-          {#if serves}<a class="badge accent serves" href="#/sites?server">Serves your sites</a>{/if}
-        </div>
-      </div>
-      {@render details()}
-    </div>
-    {#snippet footer()}
-      <button class="btn" type="button" onclick={() => (userOpen = false)}>Close</button>
-    {/snippet}
-  </Modal>
+{#if unverified}
+  {@const e = unverified}
+  <ConfirmDialog title="Install {label} {e.version} without a checksum?" message={UNVERIFIED_MESSAGE} confirmLabel="Install anyway" danger={false} onconfirm={() => run(e, true)} oncancel={() => (unverified = null)} />
 {/if}
 
-{#snippet details()}
-    <div class="body" id={bodyId}>
-      {#if installed.length}
-        <div class="col">
-          <h4>Installed</h4>
-          <ul class="list" aria-label="Installed {label} versions">
-            {#each installed as r (r.id)}
-              <li data-runtime={r.id} data-version={r.version}>
-                <div class="info">
-                  <span class="mono ver">{r.version || "unknown"}</span>
-                  {#if r.default}<span class="badge accent" data-testid="default-badge">Default</span>{/if}
-                  <span class="muted small" title={r.installedAt ? fmtDateTime(r.installedAt) : r.binary}>{sourceLabel(r)}</span>
-                </div>
-                <div class="acts">
-                  {#if launchable}
-                    <button class="btn sm" type="button" onclick={() => openTool(r)} aria-label="Open {runtimeTitle(r)}"><Icon name="external" size={14} /> Open</button>
-                  {/if}
-                  {#if canMakeDefault(r, lists.runtimes)}
-                    <button class="btn sm" type="button" onclick={() => askMakeDefault(r)} aria-label="Make {runtimeTitle(r)} the default">Make default</button>
-                  {/if}
-                  <button class="btn sm ghost danger icon-text" type="button" onclick={() => (removing = r)} aria-label="Remove {runtimeTitle(r)}" title={r.source === "installed" ? "Delete this version's folder" : "Forget this program (it stays on disk)"}><Icon name="trash" size={14} /> {r.source === "installed" ? "Remove" : "Forget"}</button>
-                </div>
-              </li>
-            {/each}
-          </ul>
-          {#if installed.length > 1}<p class="hint">Services use the default unless they pick a version.</p>{/if}
-        </div>
-      {/if}
-
-      <div class="col">
-        <h4>{installed.length ? "Install another version" : "Install"}</h4>
-        {#if KIND_NOTE[kind]}<p class="hint" data-testid="note-{kind}">{KIND_NOTE[kind]}</p>{/if}
-        {#if avail === "check"}
-          <p class="muted small">{CHECK_TEXT}</p>
-        {:else if avail === "unsupported"}
-          <p class="muted small">{noDownloadText(app.status?.os ?? "this", app.status?.arch ?? "PC")}</p>
-        {:else}
-          {#each updates as u (u.id)}
-            <div class="notice update" data-testid="update-{kind}">
-              <Icon name="download" />
-              <span class="grow">Update available: <b>{u.version}</b></span>
-              <button class="btn sm" type="button" onclick={() => { selectedId = u.id; touched = true; }}>Select {u.version}</button>
-            </div>
-          {/each}
-          <div class="pick">
-            <label for={selectId} class="sr-only">{installed.length ? "Install another version" : "Install a version"}</label>
-            <select id={selectId} bind:value={selectedId} onchange={() => (touched = true)} disabled={!!runningJob}>
-              {#each groups as g (g.label || "all")}
-                {#if g.label}
-                  <optgroup label={g.label}>
-                    {#each g.entries as e (e.id)}<option value={e.id}>{optionLabel(e, lists.runtimes)}</option>{/each}
-                  </optgroup>
-                {:else}
-                  {#each g.entries as e (e.id)}<option value={e.id}>{optionLabel(e, lists.runtimes)}</option>{/each}
-                {/if}
-              {/each}
-            </select>
-            {#if !runningJob}
-              {#if isInstalled}
-                <button class="btn" type="button" disabled>Installed</button>
-              {:else}
-                <button class="btn primary" type="button" disabled={busy || !selected} onclick={begin} data-tour="rt-install"><Icon name="download" size={14} /> Install</button>
-              {/if}
-            {/if}
-          </div>
-
-          {#if runningJob && runningEntry}
-            <div class="prog" role="group" aria-label="Installing {runningEntry.name}">
-              <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(runningJob.percent)} aria-label="{runningEntry.name} install progress"><span style:width="{runningJob.percent}%"></span></div>
-              <div class="small"><span>{runningEntry.version}: {runningJob.step || "Starting"}</span> <span class="mono muted">{Math.round(runningJob.percent)}%</span></div>
-            </div>
-          {:else if selected && !isInstalled}
-            <p class="hint">
-              {#if selected.unverified}The publisher lists no checksum for this download, so it cannot be verified. You will be asked to confirm.
-              {:else if selected.checksum?.type === "md5"}<span data-testid="md5-hint">Checked against the MD5 the publisher lists. That catches damaged or swapped downloads, but it is weaker than SHA-256.</span>
-              {:else}Downloaded from the publisher and checked against its checksum.{/if}
-            </p>
-            <p class="hint">Download blocked, or already have the file? <button class="linkish" type="button" onclick={() => onimport(selected)} aria-label="Import file for {label} {selected.version}">Import it</button>.</p>
-          {/if}
-
-          {#if failed && failedJob && selected}
-            <InstallFailure entry={selected} job={failedJob} onimport={() => onimport(selected)} />
-          {/if}
-        {/if}
-      </div>
-    </div>
-{/snippet}
-
-{#if confirmUnverified && selected}
-  <ConfirmDialog title="Install {label} {selected.version} without a checksum?" message={UNVERIFIED_MESSAGE} confirmLabel="Install anyway" danger={false} {busy} onconfirm={() => run(true)} oncancel={() => (confirmUnverified = false)} />
-{/if}
-
-{#if makingDefault}<MakeDefaultDialog runtime={makingDefault} onclose={() => (makingDefault = null)} />{/if}
+{#if makingDefault}<MakeDefaultDialog runtime={makingDefault} onclose={() => { makingDefault = null; void keepFocus(); }} />{/if}
 
 {#if removing}
   <ConfirmDialog
     title="{removing.source === 'installed' ? 'Remove' : 'Forget'} {runtimeTitle(removing)}?"
     message={removing.source === "installed"
-      ? "Zero2Dev installed this runtime, so its folder will be deleted. A service that uses it must be changed first."
+      ? `Its folder is deleted. ${removeWarning(removing, lists, updateNotes) || "You can install it again at any time."}`
       : "This only removes the entry from Zero2Dev. The program on disk is not touched."}
     confirmLabel={removing.source === "installed" ? "Remove runtime" : "Forget runtime"}
     busy={removeBusy}
@@ -295,223 +271,133 @@
     oncancel={() => (removing = null)}
   />
 {/if}
+{#if inUse}
+  <ConfirmDialog
+    title="{runtimeTitle(inUse.runtime)} is in use"
+    message="{inUse.message}. Stopping it takes offline whatever it serves, and unsaved work in it is lost."
+    confirmLabel="Stop it and remove"
+    busy={removeBusy}
+    onconfirm={() => inUse && remove(inUse.runtime, true)}
+    oncancel={() => (inUse = null)}
+  />
+{/if}
 
 <style>
   .rt {
-    background: var(--surface);
-    border-top: 1px solid var(--line);
     min-width: 0;
+    border-top: 1px solid var(--line);
   }
   .rt:first-child {
     border-top: 0;
   }
   .head {
     display: grid;
-    grid-template-columns: 26px minmax(160px, 1.1fr) minmax(0, 1.4fr) auto;
+    grid-template-columns: 24px 168px minmax(0, 1fr) auto 128px;
     align-items: center;
-    gap: 14px;
-    padding: 12px 16px;
+    gap: 16px;
+    min-height: 52px;
+    padding: 6px 16px;
   }
   .name {
-    display: grid;
-    gap: 1px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
     min-width: 0;
     cursor: pointer;
   }
-  .name h3 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
+  h3 {
     margin: 0;
+    font-size: 14px;
   }
-  .serves {
+  .name a {
     text-decoration: none;
   }
-  .versions {
+  .mid {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 0 16px;
     min-width: 0;
   }
-  .vchip {
-    font-family: var(--mono);
-    font-size: 12px;
-    line-height: 20px;
-    padding: 0 7px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-  }
-  .vchip.def {
-    border-color: var(--accent-border);
-    color: var(--accent-text);
-    background: var(--accent-soft);
+  .sum {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tag {
-    font-family: var(--sans);
-    font-size: 10.5px;
-    font-weight: 600;
     margin-left: 6px;
-  }
-  .upd {
-    font-size: 11.5px;
-  }
-  .mini {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    font-family: var(--sans);
     font-size: 12px;
-    color: var(--accent-text);
-  }
-  .toggle {
-    min-width: 92px;
-    justify-content: center;
-  }
-  .body {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 14px 28px;
-    padding: 4px 16px 16px 56px;
-  }
-  .col {
-    display: grid;
-    gap: 8px;
-    align-content: start;
-    min-width: 0;
-  }
-  h4 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 600;
     color: var(--muted);
-    text-transform: none;
-  }
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  .list li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 6px 6px 6px 12px;
-    border-top: 1px solid var(--line);
-  }
-  .list li:first-child {
-    border-top: 0;
-  }
-  .info,
-  .acts {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .pick {
-    display: flex;
-    gap: 8px;
-    max-width: 560px;
-  }
-  .pick select {
-    flex: 1;
-    min-width: 0;
-  }
-  .update {
-    align-items: center;
-    padding: 8px 10px;
   }
   .prog {
     display: grid;
     gap: 4px;
+    width: 100%;
+    max-width: 320px;
   }
   .prog .small {
     display: flex;
     justify-content: space-between;
-  }
-  .hint {
-    margin: 0;
-  }
-  .body {
-    border-top: 1px dashed var(--line);
-    padding-top: 14px;
-    background: var(--surface-2);
-  }
-  /* ---- grid view: a closed runtime is a tile; an open one spans the whole row ---- */
-  .rt.tile {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-  }
-  .rt.tile:hover {
-    border-color: var(--line-strong);
-  }
-  .tile .head {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
     gap: 8px;
-    flex: 1;
-    padding: 14px;
   }
-  .tile .head > :global(svg) {
-    width: 32px;
-    height: 32px;
-  }
-  .tile .versions {
-    flex: 1;
-    align-content: flex-start;
-  }
-  .tile .toggle {
-    width: 100%;
-    margin-top: auto;
-  }
-  .rt.tile:has(.mini) {
-    border-color: var(--accent);
-  }
-  .rt-dlg {
-    display: grid;
-    gap: 14px;
-  }
-  .dlg-sum {
+  .acts {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: flex-end;
+    gap: 8px;
   }
-  .dlg-sum .grow {
-    display: flex;
+  .go[aria-disabled="true"] {
+    border-color: var(--line-strong);
+    background: var(--sunken);
+    color: var(--muted);
+    box-shadow: none;
+    cursor: progress;
+  }
+  .toggle {
+    justify-self: end;
+    color: var(--muted);
+  }
+  .next,
+  .fail {
+    margin: 0 16px 12px 56px;
+  }
+  .next {
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
   }
-  .rt-dlg .body {
-    padding: 0;
-    border: 0;
-    background: none;
-    grid-template-columns: 1fr;
+  .next :global(svg) {
+    margin-top: 0;
   }
-  @media (max-width: 760px) {
+  .tx {
+    flex: 1 1 200px;
+  }
+  /* The list is narrow: the name and what folds out on the first line, the rest below. */
+  @container rt-rows (max-width: 760px) {
     .head {
-      grid-template-columns: 26px minmax(0, 1fr) auto;
+      grid-template-columns: 24px minmax(0, 1fr) auto auto;
+      gap: 0 12px;
+      padding: 8px 12px 8px 16px;
     }
-    .versions {
-      grid-column: 2 / -1;
+    .mid {
       grid-row: 2;
+      grid-column: 2 / -1;
     }
-    .versions:has(.not) {
-      display: none; /* the Install button already says it */
+  }
+  @container rt-rows (max-width: 480px) {
+    .acts {
+      grid-row: 3;
+      grid-column: 2 / -1;
+      justify-content: flex-start;
+      padding-top: 4px;
     }
-    .body {
-      padding-left: 16px;
-      grid-template-columns: 1fr;
+    .toggle {
+      grid-column: 4;
+    }
+    .next,
+    .fail {
+      margin-left: 16px;
     }
   }
 </style>

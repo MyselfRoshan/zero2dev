@@ -54,7 +54,10 @@ export default async function steps(t) {
     });
     project = await apiCall("POST", "/api/projects", { name: "Snap shop", serviceIds: [api.id], siteIds: [site.id] });
     await page.goto(BASE + "/#/projects");
-    await page.locator('tr[data-project="Snap shop"]').getByRole("link", { name: "Snapshots of Snap shop" }).click();
+    await page
+      .locator('article[data-project="Snap shop"]')
+      .getByRole("link", { name: "Snapshots of Snap shop" })
+      .click();
     await page.getByTestId("project-snapshots").waitFor();
     await page.locator("h1", { hasText: "Snapshots of Snap shop" }).waitFor();
     await page.getByText("No snapshots yet.").waitFor();
@@ -169,7 +172,7 @@ export default async function steps(t) {
     assert.notEqual(svc.port, 3310, "a free port of its own");
     assert.equal(site.serviceId, svc.id, "the site points at the copy");
     await page.goto(BASE + "/#/projects");
-    await page.locator('tr[data-project="Snap shop copy"]').waitFor();
+    await page.locator('article[data-project="Snap shop copy"]').waitFor();
   });
 
   await step("snapshots: delete one, and a database service has its own", async () => {

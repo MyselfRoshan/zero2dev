@@ -1,23 +1,25 @@
 <script lang="ts">
   // Share a site through a Cloudflare quick tunnel (docs/API.md, 0.0.7 sharing): choose the hours, read what it
-  // means, start. The address appears on the site's row once cloudflared prints it.
+  // means, start. The address appears on the site's row once cloudflared prints it. What is missing for it
+  // (the site server, the site's own service) can be started right here.
   import { api } from "../lib/api";
   import { DEFAULT_SHARE_HOURS, SHARE_HOURS, hoursLabel } from "../lib/tunnel";
-  import { errMessage } from "../lib/store.svelte";
+  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites";
+  import { app, errMessage, lists } from "../lib/store.svelte";
   import type { Site } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
+  import ServiceControls from "./ServiceControls.svelte";
 
-  type Props = {
-    site: Site;
-    /** A cloudflared runtime is installed. */
-    installed: boolean;
-    /** The site server (Caddy or nginx) is running. */
-    serverRunning: boolean;
-    onclose: () => void;
-    onstarted: () => void;
-  };
-  let { site, installed, serverRunning, onclose, onstarted }: Props = $props();
+  let { site, onclose, onstarted }: { site: Site; onclose: () => void; onstarted: () => void } = $props();
+
+  const installed = $derived(lists.runtimes.some((r) => r.kind === "cloudflared"));
+  const server = $derived(siteServer(app.settings));
+  const serverName = $derived(serverLabel(server));
+  const serverService = $derived(lists.services.find((s) => isSiteServerService(s, server)));
+  const serverRunning = $derived(serverService?.state === "running");
+  // Sharing works without the site's own service, but whoever opens the address gets an error.
+  const target = $derived(site.type === "proxy" && site.serviceId ? lists.services.find((s) => s.id === site.serviceId) : undefined);
 
   let hours = $state<number>(DEFAULT_SHARE_HOURS);
   let busy = $state(false);
@@ -57,20 +59,31 @@
           </label>
         {/each}
       </div>
-      <span class="hint">It also stops when you stop sharing, switch the site off or delete it, and when Zero2Dev quits.</span>
+      <span class="hint">It also stops when you stop sharing, stop the site or delete it, and when Zero2Dev quits.</span>
     </fieldset>
 
     {#if !installed}
       <div class="notice" role="alert" data-testid="share-need-cloudflared">
         <Icon name="info" />
         <span class="grow"><b>cloudflared</b> is not installed. It is the small program that makes the tunnel.</span>
-        <a class="btn sm" href="#/runtimes" onclick={onclose}>Install it</a>
+        <a class="btn sm" href="#/runtimes?find=cloudflared" onclick={onclose}>Install it</a>
       </div>
     {:else if !serverRunning}
       <div class="notice" role="alert" data-testid="share-need-server">
         <Icon name="info" />
-        <span class="grow">The site server is not running, so the address would show an error. Start it first.</span>
-        <a class="btn sm" href="#/services" onclick={onclose}>Open Services</a>
+        {#if serverService}
+          <span class="grow">Your sites are served by <b>{serverService.name}</b>, which is not running. Start it first.</span>
+          <ServiceControls service={serverService} />
+        {:else}
+          <span class="grow">Your sites need <b>{serverName}</b>, which is not installed yet.</span>
+          <a class="btn sm" href="#/runtimes?find={serverName}" onclick={onclose}>Install {serverName}</a>
+        {/if}
+      </div>
+    {:else if target && target.state !== "running"}
+      <div class="notice" role="status" data-testid="share-need-service">
+        <Icon name="info" />
+        <span class="grow"><b>{target.name}</b> is not running, so the address would show an error.</span>
+        <ServiceControls service={target} />
       </div>
     {/if}
     {#if error}<div class="notice bad" role="alert" data-testid="share-error"><Icon name="alert" /><span>{error}</span></div>{/if}
@@ -93,6 +106,9 @@
     border: 0;
     padding: 0;
     margin: 0;
+  }
+  .hours .row {
+    align-items: stretch;
   }
   .opt {
     display: flex;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { openModal } from "../lib/dialog";
   import Icon from "./Icon.svelte";
 
   type Props = {
@@ -13,12 +14,7 @@
   let dlg: HTMLDialogElement;
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
 
-  $effect(() => {
-    if (!dlg.open) dlg.showModal();
-    return () => {
-      if (dlg.open) dlg.close();
-    };
-  });
+  $effect(() => openModal(dlg));
 </script>
 
 <dialog bind:this={dlg} class:narrow aria-labelledby={titleId} onclose={onclose} oncancel={(e) => { e.preventDefault(); onclose(); }}>

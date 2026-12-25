@@ -19,7 +19,7 @@
 <fieldset class="types">
   <legend class="sr-only">Type</legend>
   {#each groups as g (g.label)}
-    <div class="group">
+    <div class="group" class:single={g.kinds.length === 1}>
       <h3 class="glabel">{g.label}</h3>
       <div class="grid">
         {#each g.kinds as k (k)}
@@ -44,8 +44,16 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px 8px;
     min-width: 0;
+  }
+  .group {
+    grid-column: 1 / -1;
+  }
+  /* a group of one shares its line with the next one */
+  .group.single {
+    grid-column: auto;
   }
   .glabel {
     font-size: 12px;

@@ -133,7 +133,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--accent-text);
     white-space: nowrap;
   }

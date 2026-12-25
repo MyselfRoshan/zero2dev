@@ -82,7 +82,7 @@
     {#each notes as n (n.text)}
       <li class={n.tone}>
         <Icon name={n.tone === "ok" ? "circleCheck" : n.tone === "warn" ? "alert" : "info"} size={12} />
-        <span>{n.text}{#if n.offerHosts}{#if settingsLink}{" "}<a href="#/sites?addresses">Turn it on in Address settings</a>.{:else}{" "}Turn it on under Address settings on the Sites page.{/if}{/if}</span>
+        <span>{n.text}{#if n.offerHosts}{#if settingsLink}{" "}<a href="#/sites?hosts">Turn it on in Address settings</a>.{:else}{" "}Turn it on under Address settings on the Sites page.{/if}{/if}</span>
       </li>
     {/each}
   </ul>

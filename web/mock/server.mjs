@@ -439,6 +439,8 @@ function sitesChanged() {
   state.tunnels = state.tunnels.filter((t) => state.sites.some((s) => s.id === t.siteId && s.enabled));
   if (state.tunnels.length !== before) emit("tunnel.changed");
   emit("sites.changed");
+  // the lines follow the sites, and are written after that event
+  if (state.settings.hostsEnabled) setTimeout(() => emit("hosts.changed"), 20);
 }
 // ---- Environment page (the daemon's internal/envreg, in miniature) ----
 const ENV_RESERVED = new Set([
@@ -924,6 +926,7 @@ function addRuntime(rt) {
 // Scenarios for testing failed jobs:
 //  - installing node-20.18.0 fails while downloading (blocked network)
 //  - importing a file whose path contains "locked" fails at Registering (antivirus)
+const installing = new Map(); // catalog id -> its last job
 function runInstall(entry, opts = {}) {
   const isImport = !!opts.filePath;
   let failAt = null;
@@ -952,6 +955,7 @@ function runInstall(entry, opts = {}) {
     runtimeId: "",
   };
   jobs.set(job.id, job);
+  installing.set(entry.id, job);
   const steps = [
     [isImport ? "Importing" : "Downloading", 0, 70],
     ["Verifying", 70, 78],
@@ -1530,6 +1534,8 @@ async function api(req, res, url) {
       );
     if (state.runtimes.some((r) => r.catalogId === entry.id))
       return R(fail, 409, "conflict", `${entry.name} is already installed`);
+    const now = installing.get(entry.id);
+    if (now?.state === "running") return R(fail, 409, "conflict", `${entry.id} is already being installed (${now.id})`);
     return false;
   };
   if (m === "GET" && p === "/api/catalog/status") return send(res, 200, { checkedAt, sources: sourceStatus });
@@ -1583,6 +1589,14 @@ async function api(req, res, url) {
     if (!rt) return fail(res, 404, "not_found", `runtime ${m2[1]} not found`);
     const user = state.services.find((s) => s.runtimeId === rt.id);
     if (user) return fail(res, 409, "conflict", `runtime is used by service ${user.name}`);
+    // like a tunnel started in a terminal: an installed cloudflared is running until it is stopped with the removal
+    if (rt.kind === "cloudflared" && rt.source === "installed" && url.searchParams.get("stopProcesses") !== "1")
+      return fail(
+        res,
+        409,
+        "in_use",
+        `${rt.name} is in use: cloudflared.exe (process 14712) is running from its folder`,
+      );
     state.runtimes = state.runtimes.filter((r) => r !== rt);
     if (rt.default) {
       const next = state.runtimes.find((r) => r.kind === rt.kind);
@@ -1664,8 +1678,7 @@ async function api(req, res, url) {
       const hours = Number(body?.hours ?? 4) || 4;
       if (hours < 1 || hours > 8) return fail(res, 400, "bad_request", "hours must be from 1 to 8");
       if (!site) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
-      if (!site.enabled)
-        return fail(res, 409, "conflict", "Switch the site on first: a site that is off cannot be shared");
+      if (!site.enabled) return fail(res, 409, "conflict", "Start the site first: a stopped site cannot be shared");
       if (!state.runtimes.some((r) => r.kind === "cloudflared"))
         return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
       const server = state.services.find((s) =>
@@ -1730,6 +1743,7 @@ async function api(req, res, url) {
     path: "C:\\Windows\\System32\\drivers\\etc\\hosts",
     wanted: hostsWanted(),
     entries: state.settings.hostsEnabled ? hostsWanted() : [],
+    own: [],
     backup: state.hostsBackup ? state.settings.homeDir + "\\config\\hosts.backup" : "",
   });
   if (p === "/api/hosts" && m === "GET") return send(res, 200, hostsStatus());

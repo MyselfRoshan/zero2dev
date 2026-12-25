@@ -33,6 +33,7 @@
   --shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02);
   --log-bg: #141414;
+  --log-err-bg: #241b1a;
   --primary-1: #e6f4ff;
   --primary-2: #bae0ff;
   --primary-3: #91caff;
@@ -97,7 +98,7 @@
   --error-8: #b32430;
   --error-9: #8c1523;
   --error-10: #660e1b;
-  --bad: #d9363e;
+  --bad: #b32430;
   --bad-fill: #ff4d4f;
   --bad-soft: #fff2f0;
   --bad-border: #ffccc7;
@@ -134,6 +135,7 @@
     --shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.32), 0 3px 6px -4px rgba(0, 0, 0, 0.48), 0 9px 28px 8px rgba(0, 0, 0, 0.2);
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.24), 0 1px 6px -1px rgba(0, 0, 0, 0.16);
     --log-bg: #0a0a0a;
+    --log-err-bg: #1b1211;
     --primary-1: #111a2c;
     --primary-2: #112545;
     --primary-3: #15325b;
@@ -209,7 +211,7 @@
     --idle-soft: rgba(255, 255, 255, 0.08);
     --log-text: #d9d9d9;
     --log-dim: #8c8c8c;
-    --log-err: #dc4446;
+    --log-err: #e86e6b;
     --log-sys: #3c89e8;
   }
 }
@@ -231,6 +233,7 @@
   --shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.32), 0 3px 6px -4px rgba(0, 0, 0, 0.48), 0 9px 28px 8px rgba(0, 0, 0, 0.2);
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.24), 0 1px 6px -1px rgba(0, 0, 0, 0.16);
   --log-bg: #0a0a0a;
+  --log-err-bg: #1b1211;
   --primary-1: #111a2c;
   --primary-2: #112545;
   --primary-3: #15325b;
@@ -306,7 +309,7 @@
   --idle-soft: rgba(255, 255, 255, 0.08);
   --log-text: #d9d9d9;
   --log-dim: #8c8c8c;
-  --log-err: #dc4446;
+  --log-err: #e86e6b;
   --log-sys: #3c89e8;
 }
 
@@ -462,6 +465,10 @@ code,
   border-color: var(--bad-fill);
   background: var(--bad-soft);
 }
+.btn.danger:disabled {
+  border-color: var(--line-strong);
+  color: var(--disabled);
+}
 .btn.danger.solid {
   background: var(--bad-solid);
   border-color: var(--bad-solid);
@@ -491,6 +498,15 @@ code,
 .btn.ghost:disabled {
   background: transparent;
   border-color: transparent;
+}
+/* A Delete icon at the end of a row: red only when pointed at, or a list shouts for its least used action. */
+.btn.ghost.danger.icon:not(:disabled) {
+  color: var(--muted);
+}
+.btn.ghost.danger.icon:hover:not(:disabled),
+.btn.ghost.danger.icon:focus-visible {
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 .btn.sm {
   height: 24px;
@@ -715,8 +731,63 @@ table.t {
     display: none;
   }
 }
+/* position: the .sr-only texts in it are positioned, and would widen the whole page otherwise. */
 .t-wrap {
+  position: relative;
   overflow-x: auto;
+  container: t-wrap / inline-size;
+}
+/* A list table in a narrow box: every row becomes a small block, so its buttons stay in sight.
+   The first cell and .state share the first line, .actions gets its own; .fold cells are left out. */
+@container t-wrap (max-width: 680px) {
+  .t.foldable,
+  .t.foldable tbody {
+    display: block;
+  }
+  .t.foldable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .t.foldable tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .t.foldable tr:last-child {
+    border-bottom: 0;
+  }
+  .t.foldable td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .t.foldable td.wide,
+  .t.foldable td.actions {
+    grid-column: 1 / -1;
+  }
+  .t.foldable td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    /* in line with the name when the first cell starts with an icon */
+    padding-left: var(--stack-indent, 0);
+    text-align: left;
+  }
+  .t.foldable td.actions .slot:not(:has(*)) {
+    display: none;
+  }
+  .t.foldable td.state {
+    justify-self: end;
+  }
+  .t.foldable td.fold {
+    display: none;
+  }
 }
 .cell-title {
   font-weight: 600;
@@ -744,52 +815,72 @@ table.t {
   color: var(--text);
   white-space: nowrap;
 }
-.badge .dot {
-  width: 6px;
-  height: 6px;
+/* State dots. The shape says it as well as the colour: solid runs, a turning ring is on its way,
+   a diamond failed, a hollow ring is stopped, a half disc is a project that runs in part. */
+.badge .dot,
+.sd {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--subtle);
   flex: none;
-  position: relative;
 }
-.badge.running {
+.badge.running .dot,
+.sd.running {
+  background: var(--ok-fill);
+}
+.badge.starting .dot,
+.badge.stopping .dot,
+.sd.starting,
+.sd.stopping {
+  background: none;
+  border: 2px solid var(--warn-fill);
+  border-right-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+.badge.failed .dot,
+.sd.failed {
+  border-radius: 1px;
+  background: var(--bad-fill);
+  transform: rotate(45deg) scale(0.9);
+}
+.badge.stopped .dot,
+.sd.stopped,
+.sd.empty {
+  background: none;
+  border: 1.5px solid var(--idle);
+}
+.badge.partial .dot,
+.sd.partial {
+  background: linear-gradient(90deg, var(--ok-fill) 50%, transparent 50%);
+  border: 1.5px solid var(--ok-fill);
+}
+.badge.running,
+.badge.partial {
   background: var(--ok-soft);
   border-color: var(--ok-border);
   color: var(--ok);
 }
-.badge.running .dot {
-  background: var(--ok-fill);
-}
-/* antd "processing": a dot with a ripple, in the accent colour */
 .badge.starting,
 .badge.stopping {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-text);
-}
-.badge.starting .dot,
-.badge.stopping .dot {
-  background: var(--accent);
-}
-.badge.starting .dot::after,
-.badge.stopping .dot::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--accent);
-  border-radius: 50%;
-  animation: ripple 1.2s var(--ease-in-out) infinite;
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  color: var(--warn);
 }
 .badge.failed {
   background: var(--bad-soft);
   border-color: var(--bad-border);
   color: var(--bad);
 }
-.badge.failed .dot {
-  background: var(--bad-fill);
+/* The word alone, where a dot stands elsewhere in the row. */
+.badge.bare {
+  padding: 0;
+  border: 0;
+  background: none;
 }
-.badge.stopped .dot {
-  background: var(--subtle);
+.badge.bare.stopped {
+  color: var(--muted);
 }
 .badge.plain {
   background: var(--surface-2);
@@ -814,19 +905,9 @@ table.t {
     transform: rotate(360deg);
   }
 }
-@keyframes ripple {
-  from {
-    transform: scale(0.8);
-    opacity: 0.6;
-  }
-  to {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .badge .dot,
-  .badge .dot::after {
+  .sd {
     animation: none !important;
   }
   * {
@@ -866,6 +947,11 @@ table.t {
   margin-top: 3px;
   color: var(--accent);
 }
+/* The accent does not read on every tint, whatever accent is chosen: a link here is underlined text. */
+.notice a:not(.btn) {
+  color: inherit;
+  text-decoration: underline;
+}
 .notice.warn {
   border-color: var(--warn-border);
   background: var(--warn-soft);
@@ -893,6 +979,67 @@ table.t {
 }
 .empty h2 {
   font-size: 16px;
+}
+
+/* ---------- menu (antd Dropdown) & keys ---------- */
+.menu {
+  position: absolute;
+  z-index: 50;
+  min-width: 200px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--elevated);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu [role="menuitem"]:hover,
+.menu [role="menuitem"]:focus-visible {
+  outline: none;
+  background: var(--fill);
+}
+.menu [role="menuitem"].danger {
+  color: var(--bad);
+}
+.menu [role="menuitem"][aria-disabled="true"] {
+  background: none;
+  color: var(--disabled);
+  cursor: not-allowed;
+}
+.menu [role="separator"] {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: 12px/18px var(--sans);
+  text-align: center;
 }
 
 /* ---------- progress (antd Progress line) ---------- */

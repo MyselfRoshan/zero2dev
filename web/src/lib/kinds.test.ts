@@ -189,6 +189,9 @@ describe("panel notes", () => {
       text: expect.stringContaining("Program"),
     });
   });
+  it("says a thing once and nothing for an empty warning", () => {
+    expect(panelNotes(["program x not found", "", "program x not found"], (k) => k)).toHaveLength(1);
+  });
 });
 
 describe("Vite+ helpers", () => {

@@ -45,7 +45,7 @@
         <span class="badge" class:running={status.tone === "ok"} class:plain={status.tone !== "ok"} data-testid="migrate-status"><span class="dot"></span>{status.text}</span>
         {#if status.key === "new" && s.program !== "database"}<AdviceChip level={advice.level} />{/if}
       </span>
-      <span class="muted small">{sourceSummary(s)}{s.program !== "database" && !modeAllowed(s, "move") ? " · copy only" : ""}</span>
+      <span class="muted small">{sourceSummary(s)}{s.program !== "database" && !modeAllowed(s, "move") ? ", copy only" : ""}</span>
       {#if status.key === "blocked"}<span class="small why" data-testid="migrate-why">{s.blockers[0]}.</span>{/if}
     </div>
     <button class="btn sm" type="button" aria-expanded={open} aria-controls="plan-{s.id}" onclick={onopen} data-testid="migrate-open">

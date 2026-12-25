@@ -57,12 +57,18 @@ describe("buildTheme", () => {
     ]) {
       it(`${p.label} in ${scheme}: text and buttons reach 4.5:1`, () => {
         const t = buildTheme(p.color, scheme);
-        expect(contrast(t["accent-text"], t.surface)).toBeGreaterThanOrEqual(4.5);
+        // on a card, on the page, on a menu, and on their own tint (tags, the selected menu item)
+        for (const bg of [t.surface, t.bg, t.elevated]) {
+          for (const k of ["accent-text", "ok", "warn", "bad"])
+            expect(contrast(t[k], bg), k).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(contrast(t["accent-text"], t["accent-soft"])).toBeGreaterThanOrEqual(4.5);
+        for (const k of ["ok", "warn", "bad"]) expect(contrast(t[k], t[`${k}-soft`]), k).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t["accent-solid"], t["accent-ink"])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t["accent-hover"], t["accent-ink"])).toBeGreaterThanOrEqual(4.5);
-        for (const k of ["ok", "warn", "bad"]) expect(contrast(t[k], t.surface)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t["bad-solid"], t["bad-ink"])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(t["log-sys"], t["log-bg"])).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(t["log-err"], t["log-err-bg"])).toBeGreaterThanOrEqual(4.5);
       });
     }
   }

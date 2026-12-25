@@ -56,10 +56,8 @@
 
 <style>
   .conn {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
   .conn h3 {
     margin: 0;
@@ -80,8 +78,8 @@
   }
   dt {
     font-size: 12px;
+    line-height: 20px;
     color: var(--muted);
-    font-weight: 600;
   }
   dd {
     margin: 0;

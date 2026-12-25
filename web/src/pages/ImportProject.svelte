@@ -203,7 +203,7 @@
       {#if runPlan?.changes.length}
         <div data-testid="import-result-changes">
           <h3>Different from the file</h3>
-          <ul class="plain">{#each runPlan.changes as c (c)}<li><Icon name="info" size={14} /> {c}</li>{/each}</ul>
+          <ul class="plain">{#each runPlan.changes as c, i (i)}<li><Icon name="info" size={14} /> {c}</li>{/each}</ul>
         </div>
       {/if}
       <p class="hint">Secrets are never in the file: open the project's services and set any password or key again.</p>
@@ -279,7 +279,7 @@
                   <Icon name="alert" />
                   <div class="grow">
                     <b>{plan.problems.length === 1 ? "A problem stops this" : "Problems stop this"}</b>
-                    <ul class="plain">{#each plan.problems as pr (pr)}<li data-testid="import-problem">{pr}</li>{/each}</ul>
+                    <ul class="plain">{#each plan.problems as pr, i (i)}<li data-testid="import-problem">{pr}</li>{/each}</ul>
                   </div>
                 </div>
               {/if}
@@ -299,7 +299,7 @@
               <div data-testid="import-services">
                 <h3>Services that are created</h3>
                 {#if plan.services.length}
-                  <ul class="plain">{#each plan.services as s (s)}<li><Icon name="services" size={14} /> {s}</li>{/each}</ul>
+                  <ul class="plain">{#each plan.services as s, i (i)}<li><Icon name="services" size={14} /> {s}</li>{/each}</ul>
                 {:else}
                   <p class="muted small">None.</p>
                 {/if}
@@ -307,7 +307,7 @@
               <div data-testid="import-sites">
                 <h3>Sites that are created</h3>
                 {#if plan.sites.length}
-                  <ul class="plain">{#each plan.sites as s (s)}<li><Icon name="sites" size={14} /> {s}</li>{/each}</ul>
+                  <ul class="plain">{#each plan.sites as s, i (i)}<li><Icon name="sites" size={14} /> {s}</li>{/each}</ul>
                 {:else}
                   <p class="muted small">None.</p>
                 {/if}
@@ -315,13 +315,13 @@
               {#if plan.changes.length}
                 <div data-testid="import-changes">
                   <h3>Different from the file</h3>
-                  <ul class="plain">{#each plan.changes as c (c)}<li data-testid="import-change"><Icon name="info" size={14} /> {c}</li>{/each}</ul>
+                  <ul class="plain">{#each plan.changes as c, i (i)}<li data-testid="import-change"><Icon name="info" size={14} /> {c}</li>{/each}</ul>
                 </div>
               {/if}
               {#if plan.warnings.length}
                 <div class="notice warn" data-testid="import-warnings">
                   <Icon name="alert" />
-                  <ul class="plain grow">{#each plan.warnings as w (w)}<li>{w}</li>{/each}</ul>
+                  <ul class="plain grow">{#each plan.warnings as w, i (i)}<li>{w}</li>{/each}</ul>
                 </div>
               {/if}
             {:else if phase !== "error"}
@@ -352,9 +352,29 @@
     min-width: 0;
     align-items: start;
   }
+  /* Beside the form, the plan stays in view while you scroll: its text scrolls inside, and the button
+     under it never leaves the window. */
   @media (min-width: 960px) {
     .cols {
       grid-template-columns: minmax(0, 1fr) 420px;
+    }
+    .side {
+      position: sticky;
+      top: 24px;
+    }
+    .plan {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 144px);
+    }
+    .plan-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+    .plan > header,
+    .go {
+      flex: none;
     }
   }
   .left,

@@ -8,6 +8,7 @@ import {
   compareVersions,
   defaultSelection,
   entryTags,
+  recommendedEntry,
   noDownloadText,
   optionGroups,
   optionLabel,
@@ -151,6 +152,30 @@ describe("updatesAvailable (never removes anything)", () => {
   it("skips an unsupported build", () => {
     const c = catalog.map((x) => (x.id === "php-8.3.13" ? { ...x, supported: false } : x));
     expect(updatesAvailable(c, [rt()])).toEqual([]);
+  });
+  it("follows Caddy from one minor version to the next, and counts it once", () => {
+    const caddy = (version: string) =>
+      e({ id: `caddy-${version}`, kind: "caddy", version, line: version.slice(0, 3), latest: true });
+    const c = [caddy("2.9.1"), caddy("2.8.4"), caddy("2.7.6")];
+    const have = (v: string) => rt({ id: v, kind: "caddy", version: v, catalogId: `caddy-${v}` });
+    expect(updatesAvailable(c, [have("2.7.6"), have("2.8.4")]).map((x) => x.version)).toEqual(["2.9.1"]);
+    expect(updatesAvailable(c, [have("2.8.4"), have("2.9.1")])).toEqual([]);
+  });
+});
+
+describe("the version to start with", () => {
+  const v = (version: string, channel: CatalogEntry["channel"]) => e({ id: version, version, channel });
+  it("is the newest, as the program picks it: nginx's mainline only when there is nothing else", () => {
+    expect(recommendedEntry([v("8.3.13", "stable"), v("8.4.1", "stable")])?.version).toBe("8.4.1");
+    expect(recommendedEntry([v("1.27.2", "mainline"), v("1.26.2", "stable")])?.version).toBe("1.26.2");
+    expect(recommendedEntry([v("1.27.2", "mainline")])?.version).toBe("1.27.2");
+    // Composer's 2.2 is the long-term version for old PHPs, not the one to start with
+    expect(recommendedEntry([v("2.11.1", "stable"), v("2.2.31", "lts")])?.version).toBe("2.11.1");
+    expect(recommendedEntry([])).toBeUndefined();
+  });
+  it("is the newest LTS where the newest is on the way to one", () => {
+    expect(recommendedEntry([v("27.1.0", ""), v("26.14.0", "lts"), v("24.9.0", "lts")])?.version).toBe("26.14.0");
+    expect(recommendedEntry([v("8.10.3", "")])?.version).toBe("8.10.3");
   });
 });
 
@@ -323,5 +348,20 @@ describe("API clients", () => {
     expect(KIND_NOTE.bruno).toBe("Collections are plain files in your project folder, so they go into Git.");
     expect(KIND_NOTE.hoppscotch).toContain("WebView2");
     expect(RUNTIME_GROUPS.at(-1)?.id).toBe("apiclients");
+  });
+});
+
+describe("search on the Runtimes page", () => {
+  it("finds by name, by what it is and by group, in page order", async () => {
+    const { searchKinds, CARD_KINDS } = await import("./catalog");
+    expect(searchKinds(CARD_KINDS, "")).toEqual(CARD_KINDS);
+    expect(searchKinds(CARD_KINDS, "Caddy")).toEqual(["caddy"]);
+    expect(searchKinds(CARD_KINDS, "mysql")).toEqual(["mariadb", "mysql", "heidisql"]);
+    expect(searchKinds(CARD_KINDS, "code editors")).toEqual(["vscode", "vscodium", "notepadpp"]);
+    expect(searchKinds(CARD_KINDS, "cobol")).toEqual([]);
+  });
+  it("stays within the filter that is on", async () => {
+    const { searchKinds } = await import("./catalog");
+    expect(searchKinds(["php", "redis"], "server")).toEqual(["php"]);
   });
 });

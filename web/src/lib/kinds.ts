@@ -325,7 +325,7 @@ export interface PanelNote {
 
 /** Turns the daemon's preview warnings into short messages for the "What will run" panel. */
 export function panelNotes(warnings: string[], labelOf: (kind: string) => string): PanelNote[] {
-  return warnings.map((w) => {
+  return [...new Set(warnings)].filter(Boolean).map((w) => {
     if (w === "no program set") return { level: "todo", text: "Fill in Program to complete the command line." };
     const req = /^(.+) is required$/.exec(w);
     if (req) return { level: "todo", text: `Fill in ${req[1]} to complete the command line.` };

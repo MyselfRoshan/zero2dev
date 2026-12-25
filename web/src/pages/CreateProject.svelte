@@ -308,7 +308,7 @@
   {:else if view === "done" && finished}
     <section class="card card-pad stack" tabindex="-1" aria-labelledby="done-h" data-testid="create-result">
       <div class="row"><Icon name="circleCheck" size={20} /><h2 id="done-h" class="grow">{runName} is ready</h2></div>
-      <p>Created in <code>{finished.path ?? runPlan?.dir}</code>.{#if (runPlan?.steps ?? []).some((s) => /editor/i.test(s))} Zero2Dev opened the folder in your editor.{/if}</p>
+      <p>Created in <code>{finished.path ?? runPlan?.dir}</code>.{#if (runPlan?.steps ?? []).some((s) => /editor/i.test(s))}{" "}Zero2Dev opened the folder in your editor.{/if}</p>
       <ul class="made">
         {#each created.services as s (s.id)}
           <li><Icon name="services" size={14} /> <span>Service <a href="#/services/{encodeURIComponent(s.id)}" data-testid="create-link-service">{s.name}</a> <span class="muted small">{s.kind}{s.port ? `, port ${s.port}` : ""}</span></span></li>
@@ -447,7 +447,7 @@
                   <div class="grow">
                     <b>{plan.problems.length === 1 ? "A problem stops this" : "Problems stop this"}</b>
                     <ul class="plain">
-                      {#each plan.problems as pr (pr)}
+                      {#each plan.problems as pr, i (i)}
                         {@const a = problemAction(pr)}
                         <li data-testid="create-problem">
                           {pr}
@@ -471,6 +471,12 @@
                   <p class="muted small">Everything it needs is installed already.</p>
                 {/if}
               </div>
+              {#if plan.warnings.length}
+                <div class="notice warn" data-testid="create-warnings">
+                  <Icon name="alert" />
+                  <ul class="plain grow">{#each plan.warnings as w, i (i)}<li>{w}</li>{/each}</ul>
+                </div>
+              {/if}
               <div data-testid="create-steps">
                 <h3>Steps, in order</h3>
                 <ol class="steps">{#each plan.steps as s, i (i)}<li>{s}</li>{/each}</ol>
@@ -479,12 +485,6 @@
                 <h3>What is created</h3>
                 <ul class="plain">{#each plan.creates as c, i (i)}<li><Icon name="check" size={14} /> {c}</li>{/each}</ul>
               </div>
-              {#if plan.warnings.length}
-                <div class="notice warn" data-testid="create-warnings">
-                  <Icon name="alert" />
-                  <ul class="plain grow">{#each plan.warnings as w (w)}<li>{w}</li>{/each}</ul>
-                </div>
-              {/if}
             {:else if phase !== "error"}
               <p class="muted small" data-testid="create-outline-note">Give it a name and a folder to see exactly what will happen. In short, for {fw?.label ?? "the framework"}:</p>
               <div>
@@ -536,9 +536,29 @@
     min-width: 0;
     align-items: start;
   }
+  /* Beside the form, the plan stays in view while you scroll: its text scrolls inside, and the button
+     under it never leaves the window. */
   @media (min-width: 960px) {
     .cols {
       grid-template-columns: minmax(0, 1fr) 420px;
+    }
+    .side {
+      position: sticky;
+      top: 24px;
+    }
+    .plan {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 144px);
+    }
+    .plan-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+    .plan > header,
+    .go {
+      flex: none;
     }
   }
   .left,
@@ -550,6 +570,7 @@
   }
   .fws {
     display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: 8px;
   }
   .fw {
@@ -633,6 +654,9 @@
   }
   .go .hint {
     margin: 0;
+  }
+  .go.stack {
+    gap: 8px;
   }
   .go .btn.primary {
     justify-self: start;

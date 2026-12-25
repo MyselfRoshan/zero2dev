@@ -723,7 +723,8 @@
       justify-content: flex-end;
       gap: 8px;
       position: sticky;
-      bottom: 0;
+      /* sticky stops at the page's padding; the form must not show through below the bar */
+      bottom: calc(-1 * var(--page-pad-b, 0px));
       padding: 12px 0;
       background: var(--bg);
       border-top: 1px solid var(--line);

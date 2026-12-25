@@ -74,8 +74,6 @@
   }
 </script>
 
-<a class="back muted" href="#/projects"><Icon name="back" size={14} /> All projects</a>
-
 {#if id && !project}
   <div class="card empty">
     {#if missing}
@@ -87,7 +85,7 @@
     {/if}
   </div>
 {:else}
-  <PageHead title={project ? `Edit ${project.name}` : "New project"} sub="Choose what belongs together. Start and Stop then act on all of it at once." />
+  <PageHead sub="Choose what belongs together. Start and Stop then act on all of it at once." />
 
   <form id="project-form" class="col" onsubmit={save} novalidate>
     {#if formError}<div class="notice bad" role="alert"><Icon name="alert" /><span>{formError}</span></div>{/if}
@@ -155,7 +153,7 @@
     {/if}
 
     <section class="section-card" aria-labelledby="sec-sites" data-testid="project-sites">
-      <header><h2 id="sec-sites">Sites</h2><p>Start switches these sites on and makes sure the site server runs. Stop leaves them as they are.</p></header>
+      <header><h2 id="sec-sites">Sites</h2><p>Start also starts these sites and the site server. Stop stops the sites again; the server keeps running.</p></header>
       <div class="body">
         {#if lists.sites.length === 0}
           <p class="muted">No sites yet. <a href="#/sites?new">Add a site</a> to include it here.</p>
@@ -181,13 +179,6 @@
 {/if}
 
 <style>
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 14px;
-    font-size: 14px;
-  }
   .col {
     display: grid;
     gap: 16px;

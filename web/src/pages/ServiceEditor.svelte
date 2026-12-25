@@ -6,7 +6,6 @@
   import { hashParam, navigate } from "../lib/router.svelte";
   import { app, attempt, lists, upsertService } from "../lib/store.svelte";
   import type { Service } from "../lib/types";
-  import Icon from "../ui/Icon.svelte";
   import ServiceForm from "./ServiceForm.svelte";
 
   let { id }: { id?: string } = $props();
@@ -31,8 +30,6 @@
   }
 </script>
 
-<a class="back muted" href={backHref}><Icon name="back" size={14} /> {id && back !== "list" ? (service?.name ?? "Service") : "All services"}</a>
-
 {#if id && !service}
   <div class="card empty">
     {#if missing}
@@ -53,13 +50,3 @@
     <ServiceForm {service} onsaved={done} oncancel={() => done()} />
   {/key}
 {/if}
-
-<style>
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 14px;
-    font-size: 14px;
-  }
-</style>

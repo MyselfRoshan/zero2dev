@@ -205,7 +205,7 @@ function makePlan(ctx, body) {
     warnings.push(`About ${mb} MB is downloaded first. Zero2Dev checks each file against its publisher's checksum.`);
   if (f.site?.https && !state.settings.trustLocalCA)
     warnings.push(
-      "The local certificate is not trusted yet, so a browser warns on https sites. Switch it on under Settings > HTTPS.",
+      "The local certificate is not trusted yet, so a browser warns on https sites. Switch it on under Address settings on the Sites page.",
     );
   if (f.id === "springboot") warnings.push("The first build downloads Maven dependencies and can take a few minutes.");
 

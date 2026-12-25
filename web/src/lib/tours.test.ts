@@ -74,7 +74,7 @@ describe("step checks", () => {
     expect(start.done!(started, base)).toBe(true);
   });
   it("installing finishes when the runtime exists", () => {
-    const install = tourById("runtime")!.steps[2];
+    const install = tourById("runtime")!.steps[1];
     expect(install.done!(state(), base)).toBe(false);
     expect(install.done!(state({ runtimes: [{ kind: "node" }] }), base)).toBe(true);
   });
