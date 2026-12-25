@@ -3,17 +3,17 @@
   // 0.0.7 sharing): choose the hours, read what it means, start; the address appears on the site's row once
   // cloudflared prints it. Or a fixed one on the user's own domain: a name here, the same name in Cloudflare.
   // What is missing for either (the site server, the site's own service) can be started right here.
-  import { untrack } from "svelte";
-  import { setSitePublic, startConnector } from "../lib/actions";
-  import { api } from "../lib/api";
-  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel";
-  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites";
-  import { app, errMessage, lists } from "../lib/store.svelte";
-  import type { Site } from "../lib/types";
-  import CopyButton from "./CopyButton.svelte";
-  import Icon from "./Icon.svelte";
-  import Modal from "./Modal.svelte";
-  import ServiceControls from "./ServiceControls.svelte";
+  import { untrack } from "svelte"
+  import { setSitePublic, startConnector } from "../lib/actions"
+  import { api } from "../lib/api"
+  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites"
+  import { app, errMessage, lists } from "../lib/store.svelte"
+  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel"
+  import type { Site } from "../lib/types"
+  import CopyButton from "./CopyButton.svelte"
+  import Icon from "./Icon.svelte"
+  import Modal from "./Modal.svelte"
+  import ServiceControls from "./ServiceControls.svelte"
 
   type Props = {
     site: Site;
@@ -216,6 +216,9 @@
     border: 0;
     padding: 0;
     margin: 0;
+  }
+  .hours .row {
+    align-items: stretch;
   }
   .hours .row {
     align-items: stretch;

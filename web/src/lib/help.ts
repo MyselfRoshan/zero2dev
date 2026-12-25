@@ -3,10 +3,10 @@
 //
 // In a text, **New site** is a name on the screen, `npm install` is code, and {data} is filled in with what
 // holds on this PC (helpVars). help.test.ts checks that the names on the screen exist.
-import { kindLabel } from "./catalog";
-import { caRootPath, joinPath } from "./installer";
-import { cmdActivateLine, psActivateLine } from "./shims";
-import { isSiteServerService, lacksHostsLine, nginxCaPath, serverLabel, siteServer } from "./sites";
+import { kindLabel } from "./catalog"
+import { caRootPath, joinPath } from "./installer"
+import { cmdActivateLine, psActivateLine } from "./shims"
+import { isSiteServerService, lacksHostsLine, nginxCaPath, serverLabel, siteServer } from "./sites"
 import {
   SERVICE_KINDS,
   type HostsStatus,
@@ -16,8 +16,8 @@ import {
   type Settings,
   type Site,
   type Status,
-} from "./types";
-import { isActive, serviceKindLabel } from "./ux";
+} from "./types"
+import { isActive, serviceKindLabel } from "./ux"
 
 export type HelpGroupId = "start" | "trouble" | "address" | "daily" | "pc";
 

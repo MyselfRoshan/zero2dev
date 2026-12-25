@@ -1,5 +1,5 @@
-import { api } from "./api";
-import { siteAction, siteNeeds, siteServer } from "./sites";
+import { api } from "./api"
+import { siteAction, siteNeeds, siteServer } from "./sites"
 import {
   app,
   attempt,
@@ -10,11 +10,11 @@ import {
   loadSites,
   loadStatus,
   toast,
-} from "./store.svelte";
-import type { Service, Site } from "./types";
-import { sitesBulkMessage, startAllMessage, stopAllMessage } from "./ux";
+} from "./store.svelte"
+import type { Service, Site } from "./types"
+import { sitesBulkMessage, startAllMessage, stopAllMessage } from "./ux"
 
-export { isActive, serviceUrl } from "./ux";
+export { isActive, serviceUrl } from "./ux"
 
 // The 202 body of start/stop/restart is a snapshot taken before the daemon's own
 // `service.status` events, and a fast stop can deliver those events first. Applying the

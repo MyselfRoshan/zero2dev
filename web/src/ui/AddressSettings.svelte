@@ -1,16 +1,16 @@
 <script lang="ts">
   // Everything about the addresses of sites, opened from the Sites page: the ports (as a style of address), the
   // ending new sites get, the hosts file, the user's own domain, and under Advanced the site server and HTTPS trust.
-  import { api } from "../lib/api";
-  import { app, errMessage, hostsSignal, toast } from "../lib/store.svelte";
-  import { caRootPath } from "../lib/installer";
-  import { defaultEnding, nginxCaPath, portStyle, serverLabel, siteServer, siteUrl, type PortStyle } from "../lib/sites";
-  import { hasErrors, parsePort, validateSettings, type SettingsField } from "../lib/validate";
-  import type { HostsStatus, PortsView, SiteServer } from "../lib/types";
-  import DomainConnector from "./DomainConnector.svelte";
-  import Icon from "./Icon.svelte";
-  import KindIcon from "./KindIcon.svelte";
-  import Modal from "./Modal.svelte";
+  import { api } from "../lib/api"
+  import { caRootPath } from "../lib/installer"
+  import { defaultEnding, nginxCaPath, portStyle, serverLabel, siteServer, siteUrl, type PortStyle } from "../lib/sites"
+  import { app, errMessage, hostsSignal, toast } from "../lib/store.svelte"
+  import type { HostsStatus, PortsView, SiteServer } from "../lib/types"
+  import { hasErrors, parsePort, validateSettings, type SettingsField } from "../lib/validate"
+  import DomainConnector from "./DomainConnector.svelte"
+  import Icon from "./Icon.svelte"
+  import KindIcon from "./KindIcon.svelte"
+  import Modal from "./Modal.svelte"
 
   type Props = {
     onclose: () => void;
@@ -71,6 +71,18 @@
       trustCA !== (s.trustLocalCA ?? false)
     );
   });
+  // The hosts file acts at once. With nothing else changed there is nothing to save or to cancel.
+  const changed = $derived.by(() => {
+    const s = app.settings;
+    if (!s || !filled) return false;
+    return (
+      ending !== defaultEnding(s.domainSuffix) ||
+      parsePort(httpPort) !== s.proxyHttpPort ||
+      parsePort(httpsPort) !== s.proxyHttpsPort ||
+      server !== siteServer(s) ||
+      trustCA !== (s.trustLocalCA ?? false)
+    );
+  });
   const sample = $derived(`shop.${ending || "localhost"}`);
 
   // ---- ports 80 and 443: asked who holds them before they can be saved ----
@@ -111,6 +123,7 @@
   }
 
   // ---- the hosts file: acts at once, not with Save ----
+  let hosts = $state<HostsStatus | null>(app.hosts);
   let hosts = $state<HostsStatus | null>(app.hosts);
   let hostsBusy = $state(false);
   let hostsError = $state("");
@@ -250,6 +263,7 @@
     </fieldset>
 
     <fieldset class="part" bind:this={hostsPart} data-testid="hosts-card">
+    <fieldset class="part" bind:this={hostsPart} data-testid="hosts-card">
       <legend>Domains outside .localhost</legend>
       {#if hosts && !hosts.supported}
         <p class="muted small">The hosts file can only be changed on Windows.</p>
@@ -345,6 +359,8 @@
   {#snippet footer()}
     <button class="btn" type="button" onclick={onclose}>{changed ? "Cancel" : "Close"}</button>
     <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked || !changed} title={blocked ? "Ports 80 and 443 cannot be used yet" : changed ? undefined : "Nothing has changed"}>Save</button>
+    <button class="btn" type="button" onclick={onclose}>{changed ? "Cancel" : "Close"}</button>
+    <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked || !changed} title={blocked ? "Ports 80 and 443 cannot be used yet" : changed ? undefined : "Nothing has changed"}>Save</button>
   {/snippet}
 </Modal>
 
@@ -405,6 +421,9 @@
   .row:has(> .opt) {
     align-items: stretch;
   }
+  .row:has(> .opt) {
+    align-items: stretch;
+  }
   .row > .opt.grow {
     flex: 1 1 140px;
   }
@@ -420,6 +439,10 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
+  }
+  .portlist li > :global(svg) {
+    flex: none;
+    margin-top: 4px;
   }
   .portlist li > :global(svg) {
     flex: none;
