@@ -1,6 +1,18 @@
-import { addedMessage } from "./catalog";
-import { ApiError, api, consumeTokenFromHash, getToken, onAuthFailure, setToken } from "./api";
-import { EventConnection, type EventType, type StreamState } from "./events";
+import { ApiError, api, consumeTokenFromHash, getToken, onAuthFailure, setToken } from "./api"
+import { addedMessage } from "./catalog"
+import { EventConnection, type EventType, type StreamState } from "./events"
+import type { KindProfile } from "./kinds"
+import { tabIcon } from "./mark"
+import {
+  THEME_CACHE_KEY,
+  applyTheme,
+  logoColors,
+  normalizeAccent,
+  normalizeMode,
+  resolveScheme,
+  themeCache,
+  type ThemeMode,
+} from "./theme"
 import type {
   CatalogEntry,
   CatalogStatus,
@@ -21,21 +33,9 @@ import type {
   Site,
   Status,
   Tunnel,
-  TunnelConnector,
-} from "./types";
-import type { KindProfile } from "./kinds";
-import { loadUpdateNotes, saveUpdateNotes } from "./updates";
-import {
-  THEME_CACHE_KEY,
-  applyTheme,
-  logoColors,
-  normalizeAccent,
-  normalizeMode,
-  resolveScheme,
-  themeCache,
-  type ThemeMode,
-} from "./theme";
-import { tabIcon } from "./mark";
+  TunnelConnector
+} from "./types"
+import { loadUpdateNotes, saveUpdateNotes } from "./updates"
 
 export const MAX_LOG_LINES = 2000;
 
@@ -55,6 +55,10 @@ export const app = $state({
   stream: "idle" as StreamState,
   status: null as Status | null,
   settings: null as Settings | null,
+  /** The Windows hosts file: which sites outside .localhost can be opened. null while it is not known. */
+  hosts: null as HostsStatus | null,
+  /** The connection to the user's own domain. null while it is not known, or when this daemon has none. */
+  connector: null as TunnelConnector | null,
   /** The Windows hosts file: which sites outside .localhost can be opened. null while it is not known. */
   hosts: null as HostsStatus | null,
   /** The connection to the user's own domain. null while it is not known, or when this daemon has none. */
@@ -243,6 +247,34 @@ export function loadConnector(): Promise<void> {
   );
 }
 
+// These two only add to what the pages say about a site, so a failure stays quiet.
+export const loadHosts = () =>
+  api.getHosts().then(
+    (h) => void (app.hosts = h),
+    () => void (app.hosts = null),
+  );
+export const loadTunnels = () =>
+  api.listTunnels().then(
+    (t) => void (lists.tunnels = t),
+    () => void (lists.tunnels = []),
+  );
+
+let connectorAsked = 0;
+/** Only the newest answer counts: "connecting" must not arrive after "connected" and stay. Quiet like the hosts file;
+ *  a daemon without a manager says not_supported, and then nothing about own domains is shown. */
+export function loadConnector(): Promise<void> {
+  const asked = ++connectorAsked;
+  return api.getConnector().then(
+    (c) => {
+      if (asked === connectorAsked) app.connector = c;
+    },
+    (e) => {
+      const gone = e instanceof ApiError && (e.code === "not_supported" || e.status === 404);
+      if (asked === connectorAsked && gone) app.connector = null;
+    },
+  );
+}
+
 export function loadAll(): Promise<unknown> {
   return Promise.all([
     loadStatus(),
@@ -250,6 +282,9 @@ export function loadAll(): Promise<unknown> {
     loadServices(),
     loadRuntimes(),
     loadSites(),
+    loadHosts(),
+    loadTunnels(),
+    loadConnector(),
     loadHosts(),
     loadTunnels(),
     loadConnector(),
@@ -516,6 +551,8 @@ function onEvent(type: EventType, d: unknown) {
       void loadHosts();
       break;
     case "tunnel.changed":
+      void loadTunnels();
+      void loadConnector();
       void loadTunnels();
       void loadConnector();
       break;

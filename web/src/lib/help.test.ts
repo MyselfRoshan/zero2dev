@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import profiles from "../../../internal/kinds/profiles.json?raw";
-import tray from "../../../internal/tray/tray_windows.go?raw";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
+import profiles from "../../../internal/kinds/profiles.json?raw"
+import tray from "../../../internal/tray/tray_windows.go?raw"
 import {
   HELP_GROUPS,
   HELP_TOPICS,
@@ -20,9 +20,9 @@ import {
   withoutPrivate,
   type BugReportInput,
   type HelpTopic,
-} from "./help";
-import { TOURS, tourById } from "./tours";
-import type { HostsStatus, Runtime, Service, Settings, Site, Status } from "./types";
+} from "./help"
+import { TOURS, tourById } from "./tours"
+import type { HostsStatus, Runtime, Service, Settings, Site, Status } from "./types"
 
 const status = {
   version: "0.0.7",

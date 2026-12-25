@@ -4,28 +4,41 @@
   // cloudflared prints it. Or a fixed one on the user's own domain: with an API token a subdomain and a domain here are
   // all of it; with a tunnel token the same name is entered in Cloudflare too.
   // What is missing for either (the site server, the site's own service) can be started right here.
-  import { untrack } from "svelte";
-  import { setSitePublic, startConnector } from "../lib/actions";
-  import { api } from "../lib/api";
-  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel";
-  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites";
-  import { app, errMessage, lists } from "../lib/store.svelte";
-  import type { Site } from "../lib/types";
-  import CopyButton from "./CopyButton.svelte";
-  import DomainNameFields from "./DomainNameFields.svelte";
-  import Icon from "./Icon.svelte";
-  import Modal from "./Modal.svelte";
-  import ServiceControls from "./ServiceControls.svelte";
+  import { untrack } from "svelte"
+  import { setSitePublic, startConnector } from "../lib/actions"
+  import { api } from "../lib/api"
+  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites"
+  import { app, errMessage, lists } from "../lib/store.svelte"
+  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel"
+  import type { Site } from "../lib/types"
+  import CopyButton from "./CopyButton.svelte"
+  import DomainNameFields from "./DomainNameFields.svelte"
+  import Icon from "./Icon.svelte"
+  import Modal from "./Modal.svelte"
+  import ServiceControls from "./ServiceControls.svelte"
 
   type Props = {
     site: Site;
+    /** false: a temporary address is not possible now, so only the name on the user's domain is shown. */
+    temporary: boolean;
     /** false: a temporary address is not possible now, so only the name on the user's domain is shown. */
     temporary: boolean;
     onclose: () => void;
     onstarted: () => void;
     /** Open Address settings where the tunnel token goes. */
     onsetup: () => void;
+    /** Open Address settings where the tunnel token goes. */
+    onsetup: () => void;
   };
+  let { site, temporary, onclose, onstarted, onsetup }: Props = $props();
+
+  const installed = $derived(lists.runtimes.some((r) => r.kind === "cloudflared"));
+  const server = $derived(siteServer(app.settings));
+  const serverName = $derived(serverLabel(server));
+  const serverService = $derived(lists.services.find((s) => isSiteServerService(s, server)));
+  const serverRunning = $derived(serverService?.state === "running");
+  // Sharing works without the site's own service, but whoever opens the address gets an error.
+  const target = $derived(site.type === "proxy" && site.serviceId ? lists.services.find((s) => s.id === site.serviceId) : undefined);
   let { site, temporary, onclose, onstarted, onsetup }: Props = $props();
 
   const installed = $derived(lists.runtimes.some((r) => r.kind === "cloudflared"));
@@ -94,12 +107,38 @@
 
     {#if !own}
       <p>Gives <b class="mono">{site.domain}</b> a public address like <code>https://quiet-river-1234.trycloudflare.com</code> for a few hours, so someone outside this PC can open it. Free, no account. The address changes every time.</p>
+    {#if connector && temporary}
+      <fieldset class="seg mode">
+        <legend class="sr-only">Kind of address</legend>
+        <label><input type="radio" name="share-mode" value="temporary" bind:group={mode} />Temporary address</label>
+        <label><input type="radio" name="share-mode" value="domain" bind:group={mode} />My domain</label>
+      </fieldset>
+    {/if}
+
+    {#if !own}
+      <p>Gives <b class="mono">{site.domain}</b> a public address like <code>https://quiet-river-1234.trycloudflare.com</code> for a few hours, so someone outside this PC can open it. Free, no account. The address changes every time.</p>
 
       <div class="notice warn" data-testid="share-warning">
         <Icon name="alert" />
         <span>Anyone who has the address can open this site, and everything it serves or passes on: pages, files, an admin area, an API. Share only what you are happy to show, and stop sharing when you are done.</span>
       </div>
+      <div class="notice warn" data-testid="share-warning">
+        <Icon name="alert" />
+        <span>Anyone who has the address can open this site, and everything it serves or passes on: pages, files, an admin area, an API. Share only what you are happy to show, and stop sharing when you are done.</span>
+      </div>
 
+      <fieldset class="field hours">
+        <legend class="label">Stop sharing after</legend>
+        <div class="row wrap">
+          {#each SHARE_HOURS as h (h)}
+            <label class="opt" class:on={hours === h}>
+              <input type="radio" name="share-hours" value={h} bind:group={hours} />
+              <span><b>{hoursLabel(h)}</b>{#if h === DEFAULT_SHARE_HOURS}<span class="muted small">Default</span>{/if}</span>
+            </label>
+          {/each}
+        </div>
+        <span class="hint">It also stops when you stop sharing, stop the site or delete it, and when Zero2Dev quits.</span>
+      </fieldset>
       <fieldset class="field hours">
         <legend class="label">Stop sharing after</legend>
         <div class="row wrap">
@@ -196,6 +235,33 @@
     {/if}
   {/snippet}
 </Modal>
+
+{#snippet missing()}
+  {#if !installed}
+    <div class="notice" role="alert" data-testid="share-need-cloudflared">
+      <Icon name="info" />
+      <span class="grow"><b>cloudflared</b> is not installed. It is the small program that makes the tunnel.</span>
+      <a class="btn sm" href="#/runtimes?find=cloudflared" onclick={onclose}>Install it</a>
+    </div>
+  {:else if !serverRunning}
+    <div class="notice" role="alert" data-testid="share-need-server">
+      <Icon name="info" />
+      {#if serverService}
+        <span class="grow">Your sites are served by <b>{serverService.name}</b>, which is not running. Start it first.</span>
+        <ServiceControls service={serverService} />
+      {:else}
+        <span class="grow">Your sites need <b>{serverName}</b>, which is not installed yet.</span>
+        <a class="btn sm" href="#/runtimes?find={serverName}" onclick={onclose}>Install {serverName}</a>
+      {/if}
+    </div>
+  {:else if target && target.state !== "running"}
+    <div class="notice" role="status" data-testid="share-need-service">
+      <Icon name="info" />
+      <span class="grow"><b>{target.name}</b> is not running, so the address would show an error.</span>
+      <ServiceControls service={target} />
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet missing()}
   {#if !installed}

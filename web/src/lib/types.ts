@@ -402,6 +402,8 @@ export interface HostsStatus {
   entries: string[];
   /** The wanted domains that the user's own lines, outside the block, already point at this PC. */
   own: string[];
+  /** The wanted domains that the user's own lines, outside the block, already point at this PC. */
+  own: string[];
   /** The hosts file as it was before the first change ("" when none). */
   backup: string;
   problem?: string;
@@ -520,6 +522,7 @@ export type ErrorCode =
   | "not_found"
   | "conflict"
   | "unverified"
+  | "in_use"
   | "in_use"
   | "internal"
   | "not_supported"

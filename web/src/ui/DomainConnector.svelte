@@ -2,14 +2,14 @@
   // "Your domain (Cloudflare)" in Address settings: the connector, and the two ways to set it up, with an API token
   // (ApiTokenPanel.svelte) or with the token of a tunnel made by hand. Everything here acts at once, not with the
   // dialog's Save.
-  import { untrack } from "svelte";
-  import { removeTunnelToken, saveTunnelToken, setConnectorKeepOn, startConnector, stopConnector } from "../lib/actions";
-  import { lists } from "../lib/store.svelte";
-  import { connectorBadge, connectorRuns } from "../lib/tunnel";
-  import type { TunnelConnector } from "../lib/types";
-  import ApiTokenPanel from "./ApiTokenPanel.svelte";
-  import ConfirmDialog from "./ConfirmDialog.svelte";
-  import Icon from "./Icon.svelte";
+  import { untrack } from "svelte"
+  import { removeTunnelToken, saveTunnelToken, setConnectorKeepOn, startConnector, stopConnector } from "../lib/actions"
+  import { lists } from "../lib/store.svelte"
+  import { connectorBadge, connectorRuns } from "../lib/tunnel"
+  import type { TunnelConnector } from "../lib/types"
+  import ApiTokenPanel from "./ApiTokenPanel.svelte"
+  import ConfirmDialog from "./ConfirmDialog.svelte"
+  import Icon from "./Icon.svelte"
 
   let { connector: c }: { connector: TunnelConnector } = $props();
 
