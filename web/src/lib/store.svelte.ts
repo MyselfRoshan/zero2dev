@@ -27,12 +27,14 @@ import { loadUpdateNotes, saveUpdateNotes } from "./updates";
 import {
   THEME_CACHE_KEY,
   applyTheme,
+  logoColors,
   normalizeAccent,
   normalizeMode,
   resolveScheme,
   themeCache,
   type ThemeMode,
 } from "./theme";
+import { tabIcon } from "./mark";
 
 export const MAX_LOG_LINES = 2000;
 
@@ -592,6 +594,8 @@ function applyAppearance(): void {
   appliedKey = key;
   const cache = themeCache(theme, accent);
   applyTheme(document.documentElement, cache[scheme], scheme, theme);
+  const logo = logoColors(accent);
+  document.querySelector('link[rel="icon"]')?.setAttribute("href", tabIcon(logo.from, logo.to));
   try {
     localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(cache)); // read by index.html on the next load: no flash
   } catch {

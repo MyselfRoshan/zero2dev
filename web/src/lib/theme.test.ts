@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   ACCENT_PRESETS,
+  BRAND,
   DEFAULT_ACCENT,
   buildTheme,
   contrast,
+  logoColors,
   normalizeAccent,
   normalizeMode,
   palette,
@@ -72,6 +74,31 @@ describe("buildTheme", () => {
       });
     }
   }
+
+  it("gives the logo the sheet's colours for the default accent, and the accent's for any other", () => {
+    expect(logoColors(DEFAULT_ACCENT)).toEqual(BRAND);
+    for (const { color } of ACCENT_PRESETS.filter((p) => p.color !== DEFAULT_ACCENT)) {
+      const logo = logoColors(color);
+      expect(logo.from).toBe(color);
+      expect(logo.to).toMatch(/^#[0-9a-f]{6}$/);
+      expect(logo.to).not.toBe(color);
+    }
+    // a grey has no hue to turn
+    expect(logoColors("#808080")).toEqual({ from: "#808080", to: "#808080" });
+    // black and white would vanish on one of the two themes
+    expect(logoColors("#000000").from).toBe("#595959");
+    expect(logoColors("#ffffff").from).toBe("#b3b3b3");
+  });
+
+  it("keeps the wordmark's 2 readable where the header and the first-run card put it", () => {
+    for (const accent of [...ACCENT_PRESETS.map((p) => p.color), "#000000", "#ffffff"]) {
+      for (const scheme of ["light", "dark"] as const) {
+        const t = buildTheme(accent, scheme);
+        for (const bg of [t.surface, t.bg])
+          expect(contrast(t["brand-two"], bg), `${accent} ${scheme}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 
   it("puts dark text on a light custom accent", () => {
     expect(buildTheme("#fadb14", "light")["accent-ink"]).toBe("#1f1f1f");
