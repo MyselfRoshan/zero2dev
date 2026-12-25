@@ -1962,3 +1962,33 @@ A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick
 - **The address** is the first `https://<label>.trycloudflare.com` in cloudflared's output (it prints `Your quick Tunnel has been created! Visit it at ...` and the address in a box). Hours are limited to 8: sharing is for a demo, not for hosting.
 - **The runtime.** `cloudflared` is a runtime kind of category `tool`: the release asset `cloudflared-windows-amd64.exe` (about 55 MB; tag `2026.12.0` style; SHA-256 from the asset's `digest`) is **copied** in as `<bin>\cloudflared-<version>-windows-amd64\cloudflared.exe`: a plain single-file type of the installer (`plainExeKinds`), not run like `rustup-init.exe`.
 - **Not verified here (needs a real PC and an approval to run a downloaded program):** that `cloudflared tunnel` starts with exactly these flags and prints the address as described (the flag names, `trycloudflare.com` and the message are in the 2026.12.0 binary, checked by reading it, not by running it); that a quick tunnel writes nothing to `%USERPROFILE%\.cloudflared` (the program mentions that folder for configuration and login files); the real address opening from a phone.
+
+### A fixed address on your own domain (Cloudflare tunnel token)
+
+The user creates a tunnel in Cloudflare's dashboard, pastes its token into Zero2Dev and adds a public hostname to that tunnel in Cloudflare. Zero2Dev runs **one** `cloudflared` (the *connector*) for all sites, and the site server answers the public hostname. Temporary shares stay as they are.
+
+| Method | Path | Body | Answer |
+| --- | --- | --- | --- |
+| GET | `/api/tunnel` | none | `200 TunnelConnector`; `501 not_supported` when the build has no manager (all routes of `/api/tunnel`) |
+| PUT | `/api/tunnel` | `{ "keepOn": true }` | `200 TunnelConnector`: whether the connector starts with Zero2Dev. It starts or stops nothing now. `400` without `keepOn` |
+| PUT | `/api/tunnel/token` | `{ "token": "..." }` | `200 TunnelConnector`. The token alone or a whole pasted command (`cloudflared.exe service install eyJ...`, `... tunnel run --token eyJ...`). `400 bad_request` *That is not a tunnel token. Copy it from your tunnel's page in Cloudflare.* A connector that is on restarts with the new token |
+| DELETE | `/api/tunnel/token` | none | `200 TunnelConnector`: stops the connector, deletes the token, `keepOn` false |
+| POST | `/api/tunnel/start` | none | `200 TunnelConnector`; `409 conflict` *Paste your tunnel token first*, *Install cloudflared on the Runtimes page first*, or cloudflared could not be started |
+| POST | `/api/tunnel/stop` | none | `200 TunnelConnector` |
+| PUT | `/api/sites/{id}/public` | `{ "hostname": "shop.example.com" }` | `200 SiteView`; `""` removes it. A pasted `https://name/` is accepted. `400` not a public host name (an IP address, one label, `localhost` or `*.localhost`, a port or a path) or no `hostname`; `404` unknown site; `409` the name is in use as a domain or public hostname (the site's own domain included) |
+
+```json
+{ "state": "connected", "hasToken": true, "keepOn": true, "error": "", "service": "http://127.0.0.1:8080" }
+```
+
+- `state`: `off`, `connecting` (cloudflared runs without a connection, or is about to be started again), `connected` (at least one connection is registered) or `failed` (it gave up). `error`: why it failed, or why it is not connected. `service`: the service URL to give a public hostname in Cloudflare (`127.0.0.1`, not `localhost`: nginx listens on IPv4 only); it follows the site server's http port.
+- `Site` has `publicHostname` (left out when empty). It is not part of `SiteInput`: a site edit keeps it. A site cannot be created or changed to use a domain that is any site's public hostname (`409`).
+- Events (no data): `tunnel.changed` for the connector, `sites.changed` for a hostname.
+- **The token** is stored in `<data>\cloudflared\token`, never returned by any endpoint, given to cloudflared in the environment variable `TUNNEL_TOKEN` (never on the command line) and replaced by `<token>` in every line that is logged or shown. `keepOn` is in `<data>\cloudflared\connector.json`.
+- **The program.** `cloudflared tunnel --no-autoupdate --config <data>\cloudflared\zero2dev.yml run`, with the same cloudflared runtime as temporary shares, hidden, in a job that closes with the daemon, with `TUNNEL_LOGLEVEL=info`. Its output goes to `<data>\logs\cloudflared.log` (lines tagged `[connector]`). The runtime it runs from cannot be removed (`409 conflict`).
+- **When it ends by itself** while wanted, it is started again after 2 seconds, then twice as long each time up to 60 seconds; a connection that registers starts the waits over. **A refused token** ends as `failed` with no more retries: after 4 refusals in a row without a connection, or when cloudflared gives up after a refusal.
+- **Serving a public hostname.** Only while the site is enabled: Caddy and nginx get one more server for the name, plain HTTP on the site server's http port, with the same files or upstream as the site, and `X-Forwarded-Proto: https` for proxied apps (Cloudflare does the HTTPS; the app sees the public name in `Host`). Unknown names get `404`: nginx by its default server, Caddy by a catch-all that is written once any site has a public hostname.
+- **What it does not travel with:** snapshots leave it out (a clone has none; a restore keeps the one the site has now, and is `409` when a snapshot domain is now a public hostname), project files do not carry it, and it never goes into the hosts file.
+- The connector does not depend on the site server running (visitors then get Cloudflare's error page), and stopping or deleting a site does not stop it.
+- **A tunnel publishes every hostname added to it in Cloudflare:** best use one just for Zero2Dev. Another program running the same token gets part of the visitors: close it.
+- **Not verified here (needs a real tunnel and an approval to run a downloaded program):** that the flags and `TUNNEL_TOKEN` work with the installed version, the log lines that are read (`Registered tunnel connection`, `Register tunnel error from server side` with `Unauthorized`), and Caddy and nginx accepting the new servers. They were taken from cloudflared's source, not seen from a running program.

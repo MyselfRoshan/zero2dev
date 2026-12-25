@@ -285,6 +285,20 @@ export interface SiteInput {
 export interface Site extends SiteInput {
   id: string;
   url: string;
+  /** The name on the user's own domain (Cloudflare tunnel token). Set with setSitePublic only; a site edit keeps it. */
+  publicHostname?: string;
+}
+
+/** The one cloudflared that runs the user's own tunnel (GET /api/tunnel). The token itself is never sent back. */
+export interface TunnelConnector {
+  state: "off" | "connecting" | "connected" | "failed";
+  hasToken: boolean;
+  /** Start it with Zero2Dev. */
+  keepOn: boolean;
+  /** Why it failed, or why it is retrying. */
+  error: string;
+  /** What to type in Cloudflare as the service URL of a public hostname: the site server on this PC. */
+  service: string;
 }
 
 export type JobState = "running" | "done" | "failed";

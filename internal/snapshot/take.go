@@ -43,7 +43,9 @@ func resolveOwner(scope, id string, d store.Data) (owner, error) {
 		}
 		for _, sid := range p.SiteIDs {
 			if j := slices.IndexFunc(d.Sites, func(s model.Site) bool { return s.ID == sid }); j >= 0 {
-				o.sites = append(o.sites, d.Sites[j])
+				site := d.Sites[j]
+				site.PublicHostname = "" // a public address is not part of a snapshot
+				o.sites = append(o.sites, site)
 			}
 		}
 	case ScopeService:

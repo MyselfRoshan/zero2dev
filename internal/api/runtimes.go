@@ -102,6 +102,9 @@ func (s *Server) runtimeUse(rt model.Runtime, procs []runtimes.Process) string {
 		}
 	}
 	if rt.Kind == "cloudflared" && s.Tunnels != nil {
+		if pid := s.Tunnels.ConnectorPID(); pid > 0 && running[pid] {
+			return fmt.Sprintf("%s is running your Cloudflare tunnel: stop the tunnel first", rt.Name)
+		}
 		if shared := s.Tunnels.List(); len(shared) > 0 {
 			for _, p := range procs {
 				if p.Parent == os.Getpid() {

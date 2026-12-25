@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -112,6 +113,7 @@ func (m *Manager) Update(id string, in model.SiteInput) (model.SiteView, error) 
 			return err
 		}
 		s.ID = id
+		s.PublicHostname = d.Sites[idx].PublicHostname // not part of the input
 		d.Sites[idx] = s
 		site = s
 		return nil
@@ -144,6 +146,68 @@ func (m *Manager) SetEnabled(id string, on bool) (model.SiteView, error) {
 	}
 	m.afterChange()
 	return model.SiteView{Site: site, URL: URL(site, m.st.Snapshot().Settings)}, nil
+}
+
+// SetPublicHostname gives a site its public address, or takes it away (""). A pasted https://name/ is accepted.
+func (m *Manager) SetPublicHostname(id, hostname string) (model.SiteView, error) {
+	var site model.Site
+	err := m.st.Update(func(d *store.Data) error {
+		idx := slices.IndexFunc(d.Sites, func(s model.Site) bool { return s.ID == id })
+		if idx < 0 {
+			return apperr.NotFound("site %s not found", id)
+		}
+		name, err := publicName(hostname)
+		if err != nil {
+			return err
+		}
+		site = d.Sites[idx]
+		if site.PublicHostname == name {
+			return errNoChange
+		}
+		if name != "" {
+			for _, o := range d.Sites {
+				switch {
+				case o.Domain == name && o.ID == id:
+					// The site server cannot tell the two apart, and the app must hear http here and https there.
+					return apperr.Conflict("%s is already the local domain of this site: give the site another domain first", name)
+				case o.Domain == name:
+					return apperr.Conflict("%s is already the domain of site %q", name, o.Name)
+				case o.PublicHostname == name && o.ID != id:
+					return apperr.Conflict("%s is already the public address of site %q", name, o.Name)
+				}
+			}
+		}
+		d.Sites[idx].PublicHostname = name
+		site = d.Sites[idx]
+		return nil
+	})
+	if err != nil && err != errNoChange {
+		return model.SiteView{}, err
+	}
+	if err == nil {
+		m.afterChange()
+	}
+	return model.SiteView{Site: site, URL: URL(site, m.st.Snapshot().Settings)}, nil
+}
+
+// publicName checks and normalises a public host name ("" stays ""). It must be a name of the public DNS: not an
+// address, not a single label and not a name of this PC.
+func publicName(in string) (string, error) {
+	s := strings.ToLower(strings.TrimSpace(in))
+	if s == "" {
+		return "", nil
+	}
+	if rest, ok := strings.CutPrefix(s, "https://"); ok {
+		s = strings.TrimSuffix(rest, "/")
+	} else if rest, ok := strings.CutPrefix(s, "http://"); ok {
+		s = strings.TrimSuffix(rest, "/")
+	}
+	s = strings.TrimSuffix(s, ".")
+	last := s[strings.LastIndexByte(s, '.')+1:]
+	if len(s) > 253 || !domainRE.MatchString(s) || ipv4EndingRE.MatchString(last) || last == "localhost" {
+		return "", apperr.BadRequest("%q is not a public host name: type one on your own domain, like shop.example.com", strings.TrimSpace(in))
+	}
+	return s, nil
 }
 
 // Delete removes a site.
@@ -353,7 +417,7 @@ func unsafeForCaddy(p string) bool {
 }
 
 // CheckDomain checks a (lower case) site domain: a valid host name with any ending, that no other site than
-// selfID uses. Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
+// selfID uses and that is no site's public address (that of selfID included). Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
 // that need the hosts file or that hide a real website. Browsers treat decimal and hexadecimal last labels
 // as IPv4, so those endings are refused.
 func CheckDomain(domain, selfID string, d store.Data) error {
@@ -366,6 +430,9 @@ func CheckDomain(domain, selfID string, d store.Data) error {
 	for _, o := range d.Sites {
 		if o.Domain == domain && o.ID != selfID {
 			return apperr.Conflict("domain %s is already used by site %q", domain, o.Name)
+		}
+		if o.PublicHostname == domain {
+			return apperr.Conflict("domain %s is already the public address of site %q", domain, o.Name)
 		}
 	}
 	return nil

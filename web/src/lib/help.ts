@@ -409,6 +409,34 @@ export const HELP_TOPICS: HelpTopic[] = [
       "If this PC cannot open it for minutes, your network does not know the address. Try a phone on mobile data.",
     ],
     actions: [{ label: "Install cloudflared", href: "#/runtimes?find=cloudflared", missing: ["cloudflared"] }, SITES],
+    see: ["own-domain"],
+  },
+  {
+    id: "own-domain",
+    group: "address",
+    title: "Use a name I own, like shop.example.com",
+    words:
+      "custom domain name permanent fixed address public hostname subdomain cloudflare cloudflared tunnel token dns internet share online publish trycloudflare",
+    answer:
+      "With your domain on Cloudflare, a site can have a fixed address such as `https://shop.example.com`. A temporary `trycloudflare.com` address cannot have a name you choose.",
+    warn: "Anyone who knows the address can open the site and everything behind it. The tunnel also publishes every hostname added to it in Cloudflare, so use one just for Zero2Dev.",
+    steps: [
+      "Install **cloudflared** on the Runtimes page. In Cloudflare, create a tunnel and copy its token, or the whole command it shows.",
+      "On the Sites page open **Address settings**. Under **Your domain (Cloudflare)**, paste it, press **Save token** and then **Start**.",
+      "Press **Share** in the site's row, choose **My domain**, type a name such as `shop.example.com` and press **Save**.",
+      "In Cloudflare, add a public hostname to your tunnel with the values that are shown.",
+      "When your domain says **Connected** and the site is started, the second address in its row opens it from anywhere.",
+    ],
+    notes: [
+      "Switch on **Start with Zero2Dev** to have the address back after a restart.",
+      "If the same token also runs somewhere else, such as `cloudflared tunnel run` in a Command Prompt, that program gets part of your visitors. Close it.",
+    ],
+    actions: [
+      { label: "Install cloudflared", href: "#/runtimes?find=cloudflared", missing: ["cloudflared"] },
+      { label: "Your domain settings", href: "#/sites?domain" },
+      SITES,
+    ],
+    see: ["share"],
   },
 
   // ---- everyday work ----
@@ -1064,8 +1092,15 @@ export function bugReport(d: BugReportInput): string {
   const names = [...d.services.map((s) => s.name), ...d.sites.flatMap((s) => [s.domain, s.name])]
     .filter((n) => n.length > 2 && !PROGRAMS.has(n.toLowerCase()))
     .sort((a, b) => b.length - a.length);
+  // The names on the user's own domain say who they are. An error may write them in capitals.
+  const hosts = d.sites
+    .flatMap((s) => (s.publicHostname ? [s.publicHostname] : []))
+    .sort((a, b) => b.length - a.length)
+    .map((h) => h.replace(REGEX_CHARS, "\\$&"));
+  const publicNames = hosts.length ? new RegExp(hosts.join("|"), "gi") : null;
   const clean = (text: string) => {
     let line = withoutPrivate(text, folders, secrets).replace(/\s+/g, " ").trim();
+    if (publicNames) line = line.replace(publicNames, "[name]");
     for (const n of names) line = line.replaceAll(n, "[name]");
     return line.length > 300 ? `${line.slice(0, 300)}...` : line;
   };

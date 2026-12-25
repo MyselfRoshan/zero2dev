@@ -1,31 +1,35 @@
 <script lang="ts">
   // Everything about the addresses of sites, opened from the Sites page: the ports (as a style of address), the
-  // ending new sites get, the hosts file, and under Advanced the site server and HTTPS trust.
+  // ending new sites get, the hosts file, the user's own domain, and under Advanced the site server and HTTPS trust.
   import { api } from "../lib/api";
   import { app, errMessage, hostsSignal, toast } from "../lib/store.svelte";
   import { caRootPath } from "../lib/installer";
   import { defaultEnding, nginxCaPath, portStyle, serverLabel, siteServer, siteUrl, type PortStyle } from "../lib/sites";
   import { hasErrors, parsePort, validateSettings, type SettingsField } from "../lib/validate";
   import type { HostsStatus, PortsView, SiteServer } from "../lib/types";
+  import DomainConnector from "./DomainConnector.svelte";
   import Icon from "./Icon.svelte";
   import KindIcon from "./KindIcon.svelte";
   import Modal from "./Modal.svelte";
 
   type Props = {
     onclose: () => void;
-    /** Open at one part: the hosts file ("Add the line"), or the site server under Advanced ("use nginx instead"). */
-    part?: "hosts" | "server";
+    /** Open at one part: the hosts file ("Add the line"), the user's own domain (Share, "My domain"), or the site
+     *  server under Advanced ("use nginx instead"). */
+    part?: "hosts" | "server" | "domain";
   };
   let { onclose, part }: Props = $props();
 
   // That part is scrolled into view and has the focus; without one the dialog starts at the top as every other.
   let hostsPart = $state<HTMLElement>();
   let serverPart = $state<HTMLElement>();
+  let domainPart = $state<HTMLElement>();
   $effect(() => {
-    const el = part === "hosts" ? hostsPart : part === "server" ? serverPart : undefined;
+    const el = part === "hosts" ? hostsPart : part === "server" ? serverPart : part === "domain" ? domainPart : undefined;
     if (!el) return;
     el.scrollIntoView({ block: "start" });
-    el.querySelector<HTMLElement>("button:not(:disabled), input:checked")?.focus({ preventScroll: true });
+    // never on a button that removes something
+    el.querySelector<HTMLElement>('input[type="password"], button:not(:disabled, .danger), input:checked, input[type="checkbox"]')?.focus({ preventScroll: true });
   });
 
   let style = $state<PortStyle>("default");
@@ -279,6 +283,13 @@
         </div>
       </details>
     </fieldset>
+
+    {#if app.connector}
+      <fieldset class="part" bind:this={domainPart} data-later data-testid="domain-card">
+        <legend>Your domain (Cloudflare)</legend>
+        <DomainConnector connector={app.connector} />
+      </fieldset>
+    {/if}
 
     <details class="more part" open={part === "server"} bind:this={serverPart} data-testid="address-advanced">
       <summary>Advanced: site server and HTTPS</summary>

@@ -9,6 +9,7 @@
   import Icon from "../ui/Icon.svelte";
   import KindIcon from "../ui/KindIcon.svelte";
   import { defaultEnding, isSiteServerService, lacksHostsLine, NO_HOSTS_LINE, serverLabel, siteAction, siteHealth, siteServer } from "../lib/sites";
+  import { publicBlocker, publicUrl } from "../lib/tunnel";
   import { siteTargetOf } from "../lib/ux";
   import PageHead from "../ui/PageHead.svelte";
   import ShareDialog from "../ui/ShareDialog.svelte";
@@ -19,17 +20,18 @@
   let editing = $state<Site | "new" | null>(null);
   let deleting = $state<Site | null>(null);
   /** The address settings dialog, open at one of its parts or at the top. */
-  let addresses = $state<{ part?: "hosts" | "server" } | null>(null);
+  let addresses = $state<{ part?: "hosts" | "server" | "domain" } | null>(null);
   /** The site to share. By id: a link can ask for it before the list is there. */
   let shareId = $state("");
   const sharing = $derived(lists.sites.find((s) => s.id === shareId));
-  // #/sites?new, ?addresses, ?hosts, ?server and ?share=<id>, also when the page is open already (New, the search).
+  // #/sites?new, ?addresses, ?hosts, ?server, ?domain and ?share=<id>, also when the page is open already (New, the search).
   $effect(() => {
     void router.route;
     if (consumeNewFlag()) editing = "new";
     if (consumeFlag("addresses")) addresses = {};
     if (consumeFlag("hosts")) addresses = { part: "hosts" };
     if (consumeFlag("server")) addresses = { part: "server" };
+    if (consumeFlag("domain")) addresses = { part: "domain" };
     const id = takeParam("share");
     if (id) shareId = id;
   });
@@ -134,6 +136,14 @@
             <td class="name">
               <div class="cell-title">{s.name}</div>
               {#if s.enabled}<a class="mono addr" class:down={h.state === "down"} href={s.url} target="_blank" rel="noreferrer"><WebAddress url={s.url} /> <Icon name="external" size={12} /></a>{:else}<span class="mono addr muted"><WebAddress url={s.url} /></span>{/if}
+              {#if s.publicHostname}
+                {@const why = publicBlocker(s, app.connector)}
+                {@const url = publicUrl(s.publicHostname)}
+                <div>
+                  {#if why}<span class="mono addr muted" data-testid="public-address"><WebAddress {url} /></span> <span class="muted small">({why})</span>
+                  {:else}<a class="mono addr" href={url} target="_blank" rel="noreferrer" data-testid="public-link"><WebAddress {url} /> <Icon name="external" size={12} /></a>{/if}
+                </div>
+              {/if}
             </td>
             <td class="wide points">
               {#if tg === "folder"}<span class="muted">Folder</span> <span class="path">{s.root}</span>
@@ -158,7 +168,7 @@
             <td class="actions">
               <button class="btn sm main" type="button" disabled={bulk || working !== null} onclick={() => run(s, act)} aria-label="{act === 'start' ? 'Start' : 'Stop'} site {s.name}" title={act === "start" ? "Switches it on and starts what it needs" : "Takes the address offline; services keep running"} data-testid="site-run"><Icon name={act === "start" ? "play" : "stop"} size={14} /> {act === "start" ? "Start" : "Stop"}</button>
               <!-- the place of Share is kept, so the buttons beside it do not move when it comes and goes -->
-              <span class="share-slot">{#if s.enabled && !t}<button class="btn sm" onclick={() => (shareId = s.id)} aria-label="Share {s.name}" title="Gives the site a public address for a few hours" data-testid="share-site"><Icon name="share" size={14} /> Share</button>{/if}</span>
+              <span class="share-slot">{#if (s.enabled && !t) || s.publicHostname}<button class="btn sm" onclick={() => (shareId = s.id)} aria-label="Share {s.name}" title={s.publicHostname ? "The site's public addresses" : "Gives the site a public address for a few hours"} data-testid="share-site"><Icon name="share" size={14} /> Share</button>{/if}</span>
               <button class="btn sm ghost icon" onclick={() => (editing = s)} aria-label="Edit {s.name}" title="Edit"><Icon name="edit" size={14} /></button>
               <button class="btn sm ghost icon danger" onclick={() => (deleting = s)} aria-label="Delete {s.name}" title="Delete"><Icon name="trash" size={14} /></button>
             </td>
@@ -178,7 +188,17 @@
   <AddressSettings part={addresses.part} onclose={() => (addresses = null)} />
 {/if}
 {#if sharing}
-  <ShareDialog site={sharing} onclose={() => (shareId = "")} onstarted={() => (shareId = "")} />
+  {@const shared = lists.tunnels.some((x) => x.siteId === sharing.id && x.state !== "failed")}
+  <ShareDialog
+    site={sharing}
+    temporary={!sharing.publicHostname || (sharing.enabled && !shared)}
+    onclose={() => (shareId = "")}
+    onstarted={() => (shareId = "")}
+    onsetup={() => {
+      shareId = "";
+      addresses = { part: "domain" };
+    }}
+  />
 {/if}
 {#if editing}
   <SiteForm site={editing === "new" ? undefined : editing} onsaved={() => (editing = null)} oncancel={() => (editing = null)} />

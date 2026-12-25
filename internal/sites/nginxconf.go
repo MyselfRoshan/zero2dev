@@ -102,6 +102,10 @@ func NginxConf(d store.Data, home string) string {
 		if !s.Enabled {
 			continue
 		}
+		port := s.UpstreamPort
+		if s.ServiceID != "" {
+			port = svcPort[s.ServiceID]
+		}
 		b.WriteString("\n\tserver {\n")
 		if s.HTTPS {
 			fmt.Fprintf(&b, "\t\tlisten 127.0.0.1:%d ssl;\n", st.ProxyHTTPSPort)
@@ -112,29 +116,39 @@ func NginxConf(d store.Data, home string) string {
 		if s.HTTPS {
 			b.WriteString(tlsLines(p))
 		}
-		switch s.Type {
-		case "static":
-			fmt.Fprintf(&b, "\t\troot \"%s\";\n\t\tindex index.html index.htm;\n", filepath.ToSlash(s.Root))
-			b.WriteString("\t\tlocation / {\n\t\t\ttry_files $uri $uri/ =404;\n\t\t}\n")
-		default: // proxy, php
-			port := s.UpstreamPort
-			if s.ServiceID != "" {
-				port = svcPort[s.ServiceID]
-			}
-			fmt.Fprintf(&b, "\t\tlocation / {\n\t\t\tproxy_pass http://127.0.0.1:%d;\n", port)
-			b.WriteString("\t\t\tproxy_http_version 1.1;\n")
-			b.WriteString("\t\t\tproxy_set_header Host $host;\n")
-			b.WriteString("\t\t\tproxy_set_header X-Real-IP $remote_addr;\n")
-			b.WriteString("\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
-			b.WriteString("\t\t\tproxy_set_header X-Forwarded-Proto $scheme;\n")
-			b.WriteString("\t\t\tproxy_set_header Upgrade $http_upgrade;\n")
-			b.WriteString("\t\t\tproxy_set_header Connection $connection_upgrade;\n")
-			b.WriteString("\t\t}\n")
+		nginxContent(&b, s, port, "$scheme")
+		b.WriteString("\t}\n")
+		if s.PublicHostname == "" {
+			continue
 		}
+		// The public address: plain HTTP from cloudflared (Cloudflare does the HTTPS, and the app is told so).
+		// Redirects stay relative, so that they do not send a visitor to http and this PC's port.
+		fmt.Fprintf(&b, "\n\tserver {\n\t\tlisten 127.0.0.1:%d;\n\t\tserver_name %s;\n\t\tabsolute_redirect off;\n", st.ProxyHTTPPort, s.PublicHostname)
+		nginxContent(&b, s, port, "https")
 		b.WriteString("\t}\n")
 	}
 	b.WriteString("}\n")
 	return b.String()
+}
+
+// nginxContent writes what a site's server block serves. proto is what a proxied app is told the visitor
+// used (X-Forwarded-Proto).
+func nginxContent(b *strings.Builder, s model.Site, port int, proto string) {
+	switch s.Type {
+	case "static":
+		fmt.Fprintf(b, "\t\troot \"%s\";\n\t\tindex index.html index.htm;\n", filepath.ToSlash(s.Root))
+		b.WriteString("\t\tlocation / {\n\t\t\ttry_files $uri $uri/ =404;\n\t\t}\n")
+	default: // proxy, php
+		fmt.Fprintf(b, "\t\tlocation / {\n\t\t\tproxy_pass http://127.0.0.1:%d;\n", port)
+		b.WriteString("\t\t\tproxy_http_version 1.1;\n")
+		b.WriteString("\t\t\tproxy_set_header Host $host;\n")
+		b.WriteString("\t\t\tproxy_set_header X-Real-IP $remote_addr;\n")
+		b.WriteString("\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n")
+		fmt.Fprintf(b, "\t\t\tproxy_set_header X-Forwarded-Proto %s;\n", proto)
+		b.WriteString("\t\t\tproxy_set_header Upgrade $http_upgrade;\n")
+		b.WriteString("\t\t\tproxy_set_header Connection $connection_upgrade;\n")
+		b.WriteString("\t\t}\n")
+	}
 }
 
 func tlsLines(p nginxPaths) string {

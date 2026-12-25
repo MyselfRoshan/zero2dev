@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"zero2dev/internal/apperr"
 	"zero2dev/internal/model"
 )
 
@@ -30,6 +31,25 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	v, err := s.Sites.Update(r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, v)
+	return nil
+}
+
+// PUT /api/sites/{id}/public {"hostname": "shop.example.com"}: the site's public address ("" removes it).
+func (s *Server) setSitePublic(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Hostname *string `json:"hostname"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Hostname == nil {
+		return apperr.BadRequest("hostname is required")
+	}
+	v, err := s.Sites.SetPublicHostname(r.PathValue("id"), *in.Hostname)
 	if err != nil {
 		return err
 	}

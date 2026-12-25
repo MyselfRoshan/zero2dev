@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DEFAULT_SHARE_HOURS, SHARE_HOURS, endsAtText, hoursLabel, remainingText, tunnelPhase } from "./tunnel";
+import {
+  DEFAULT_SHARE_HOURS,
+  SHARE_HOURS,
+  connectorBadge,
+  connectorRuns,
+  endsAtText,
+  hostAndPort,
+  hoursLabel,
+  publicBlocker,
+  publicUrl,
+  remainingText,
+  tunnelPhase,
+} from "./tunnel";
 
 describe("remainingText", () => {
   const end = "2026-12-01T14:00:00Z";
@@ -42,5 +54,33 @@ describe("sharing choices", () => {
   it("formats a clock time and tolerates a bad one", () => {
     expect(endsAtText("2026-12-01T14:30:00Z")).toMatch(/\d{1,2}:\d{2}/);
     expect(endsAtText("nope")).toBe("");
+  });
+});
+
+describe("the user's own domain", () => {
+  it("has a word and a dot for every state of the connection", () => {
+    expect(connectorBadge("off")).toEqual({ word: "Off", dot: "stopped" });
+    expect(connectorBadge("connecting")).toEqual({ word: "Connecting", dot: "starting" });
+    expect(connectorBadge("connected")).toEqual({ word: "Connected", dot: "running" });
+    expect(connectorBadge("failed")).toEqual({ word: "Failed", dot: "failed" });
+  });
+  it("offers Stop while it runs or tries to, else Start", () => {
+    expect((["off", "connecting", "connected", "failed"] as const).map(connectorRuns)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+  it("is a link only while the site is started and the domain is connected", () => {
+    expect(publicBlocker({ enabled: true }, { state: "connected" })).toBe("");
+    expect(publicBlocker({ enabled: false }, { state: "connected" })).toBe("site stopped");
+    expect(publicBlocker({ enabled: true }, { state: "connecting" })).toBe("domain not connected");
+    expect(publicBlocker({ enabled: true }, null)).toBe("domain not connected");
+  });
+  it("writes the addresses", () => {
+    expect(publicUrl("shop.example.com")).toBe("https://shop.example.com");
+    expect(hostAndPort("http://127.0.0.1:8080")).toBe("127.0.0.1:8080");
+    expect(hostAndPort("http://127.0.0.1")).toBe("127.0.0.1");
   });
 });

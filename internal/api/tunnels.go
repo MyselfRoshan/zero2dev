@@ -75,3 +75,94 @@ func (s *Server) siteServerRunning() bool {
 	}
 	return false
 }
+
+// getTunnel answers GET /api/tunnel: the connector of the user's own Cloudflare tunnel.
+func (s *Server) getTunnel(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, m.Connector())
+	return nil
+}
+
+// putTunnel answers PUT /api/tunnel {"keepOn": true}: whether the connector starts with Zero2Dev.
+func (s *Server) putTunnel(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	var in struct {
+		KeepOn *bool `json:"keepOn"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.KeepOn == nil {
+		return apperr.BadRequest("keepOn is required")
+	}
+	c, err := m.SetKeepOn(*in.KeepOn)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// putTunnelToken answers PUT /api/tunnel/token {"token": "..."}. The token is never sent back.
+func (s *Server) putTunnelToken(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	c, err := m.SetToken(in.Token)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// deleteTunnelToken answers DELETE /api/tunnel/token.
+func (s *Server) deleteTunnelToken(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	c, err := m.DeleteToken()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// startTunnel answers POST /api/tunnel/start.
+func (s *Server) startTunnel(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	c, err := m.Connect()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// stopTunnel answers POST /api/tunnel/stop.
+func (s *Server) stopTunnel(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, m.Disconnect())
+	return nil
+}

@@ -1,6 +1,16 @@
 import { api } from "./api";
 import { siteAction, siteNeeds, siteServer } from "./sites";
-import { app, attempt, lists, loadServices, loadSites, loadStatus, toast } from "./store.svelte";
+import {
+  app,
+  attempt,
+  errMessage,
+  lists,
+  loadConnector,
+  loadServices,
+  loadSites,
+  loadStatus,
+  toast,
+} from "./store.svelte";
 import type { Service, Site } from "./types";
 import { sitesBulkMessage, startAllMessage, stopAllMessage } from "./ux";
 
@@ -104,6 +114,42 @@ export async function stopProject(id: string, running: number): Promise<void> {
 /** Ends the public address of a shared site; the panel under it goes with the tunnel.changed event. */
 export async function stopSharing(s: Site): Promise<void> {
   await attempt(() => api.stopSharing(s.id).then(() => true), `${s.name} is not shared any more.`);
+}
+// The connector's answers are a snapshot taken before its own events, like a service's: read it again instead.
+export async function startConnector(): Promise<void> {
+  if (await attempt(() => api.startConnector())) await loadConnector();
+}
+export async function stopConnector(): Promise<void> {
+  if (await attempt(() => api.stopConnector())) await loadConnector();
+}
+export async function setConnectorKeepOn(keepOn: boolean): Promise<void> {
+  await attempt(() => api.setConnectorKeepOn(keepOn));
+  await loadConnector(); // also after a failure: the checkbox shows what is saved
+}
+/** "" when the token was saved, else why not, to show beside the field. */
+export async function saveTunnelToken(token: string): Promise<string> {
+  try {
+    await api.setTunnelToken(token);
+  } catch (e) {
+    return errMessage(e);
+  }
+  await loadConnector();
+  toast("success", "Tunnel token saved.");
+  return "";
+}
+export async function removeTunnelToken(): Promise<void> {
+  if (await attempt(() => api.deleteTunnelToken(), "Tunnel token removed.")) await loadConnector();
+}
+/** Gives a site its name on the user's domain, or takes it away with "". "" when done, else why not. */
+export async function setSitePublic(s: Site, hostname: string): Promise<string> {
+  try {
+    await api.setSitePublic(s.id, hostname);
+  } catch (e) {
+    return errMessage(e);
+  }
+  await loadSites();
+  toast("success", hostname ? "Address saved." : `${s.name} has no address on your domain any more.`);
+  return "";
 }
 /** Opens a console in the service's folder with the environment the service runs with. */
 export async function openTerminal(s: Service): Promise<void> {

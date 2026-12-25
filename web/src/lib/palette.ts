@@ -326,7 +326,7 @@ export function buildCommands(d: PaletteData): Command[] {
       type: "Page",
       label: "Address settings",
       words:
-        "sites ports 80 443 8080 8443 without port number ending domain suffix test local hosts file https certificate trust caddy nginx site server",
+        "sites ports 80 443 8080 8443 without port number ending domain suffix test local hosts file https certificate trust caddy nginx site server your own domain cloudflare tunnel token",
       icon: "settings",
       run: { type: "go", href: "#/sites?addresses" },
     },

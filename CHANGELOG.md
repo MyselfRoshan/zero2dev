@@ -84,6 +84,13 @@
 - The dialog says plainly that anyone with the address can open the site and what it serves or passes on, and it says when cloudflared is not installed or the site server is not running.
 - API: `GET /api/tunnels`, `POST /api/sites/{id}/share`, `DELETE /api/sites/{id}/share` and the event `tunnel.changed`; see `docs/API.md`, "Amendment: 0.0.7".
 
+### A fixed address on your own domain
+
+- **A site can have a permanent address such as `shop.example.com`.** Make a tunnel in Cloudflare's dashboard, paste its token (or the whole command Cloudflare shows) into Zero2Dev, give the site its public hostname and add the same name to the tunnel. It needs a domain of your own on Cloudflare; temporary `trycloudflare.com` addresses cannot have a name you choose.
+- **One connection for all sites**, started and stopped from Zero2Dev, and started with it if you choose. It says when it is connected and why it is not, tries again by itself, and stops trying when Cloudflare refuses the token. The token stays in the data folder, is never shown again and never appears on a command line or in a log.
+- The site is served under that name while it is started, and apps are told the visitor uses HTTPS. A tunnel publishes every hostname you add to it in Cloudflare, so use one just for Zero2Dev, and close any other program that runs the same token.
+- API: `/api/tunnel`, `PUT /api/sites/{id}/public` and `publicHostname` on a site; see `docs/API.md`, "Amendment: 0.0.7".
+
 ## 0.0.6
 
 ### Python

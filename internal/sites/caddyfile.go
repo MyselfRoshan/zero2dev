@@ -37,7 +37,9 @@ func Caddyfile(d store.Data) string {
 	for _, s := range d.Services {
 		svcPort[s.ID] = s.Port
 	}
+	anyPublic := false
 	for _, s := range sites {
+		anyPublic = anyPublic || s.PublicHostname != ""
 		if !s.Enabled {
 			continue
 		}
@@ -45,17 +47,34 @@ func Caddyfile(d store.Data) string {
 		if s.HTTPS {
 			b.WriteString("\ttls internal\n")
 		}
+		port := s.UpstreamPort
+		if s.ServiceID != "" {
+			port = svcPort[s.ServiceID]
+		}
 		switch s.Type {
 		case "static":
 			fmt.Fprintf(&b, "\troot * %s\n\tfile_server\n", quotePath(s.Root))
 		default: // proxy, php
-			port := s.UpstreamPort
-			if s.ServiceID != "" {
-				port = svcPort[s.ServiceID]
-			}
 			fmt.Fprintf(&b, "\treverse_proxy 127.0.0.1:%d\n", port)
 		}
 		b.WriteString("}\n")
+		if s.PublicHostname == "" {
+			continue
+		}
+		// The public address: plain HTTP from cloudflared (Cloudflare does the HTTPS, and the app is told so).
+		fmt.Fprintf(&b, "\nhttp://%s:%d {\n", s.PublicHostname, d.Settings.ProxyHTTPPort)
+		switch s.Type {
+		case "static":
+			fmt.Fprintf(&b, "\troot * %s\n\tfile_server\n", quotePath(s.Root))
+		default:
+			fmt.Fprintf(&b, "\treverse_proxy 127.0.0.1:%d {\n\t\theader_up X-Forwarded-Proto https\n\t}\n", port)
+		}
+		b.WriteString("}\n")
+	}
+	// Caddy answers a name it has no site for with an empty page. With public addresses, names added in
+	// Cloudflare reach it too, so those (and a switched off site's) get 404, as from nginx.
+	if anyPublic {
+		fmt.Fprintf(&b, "\nhttp://:%d {\n\trespond 404\n}\n", d.Settings.ProxyHTTPPort)
 	}
 	return b.String()
 }

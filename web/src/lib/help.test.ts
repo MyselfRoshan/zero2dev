@@ -355,6 +355,23 @@ describe("the details for a bug report", () => {
     expect(text).not.toMatch(/[a-z]:[\\/]/);
   });
 
+  it("never name a site's address on the user's own domain", () => {
+    const failing = service({
+      kind: "node",
+      name: "Web",
+      state: "failed",
+      lastError:
+        'Blocked request. "Shop.Example.com" is not allowed; see shop.example.com:443 and api.shop.example.com',
+    });
+    const text = bugReport({
+      ...input,
+      services: [failing],
+      sites: [site({ publicHostname: "shop.example.com" }), site({ id: "s2", publicHostname: "api.shop.example.com" })],
+    });
+    expect(text.toLowerCase()).not.toContain("example.com");
+    expect(text).toContain('Blocked request. "[name]" is not allowed; see [name]:443 and [name]');
+  });
+
   it("work before anything is known", () => {
     const text = bugReport({ status: null, settings: null, services: [], runtimes: [], sites: [] });
     expect(text).toContain("Zero2Dev (version unknown)");
