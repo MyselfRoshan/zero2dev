@@ -102,7 +102,7 @@
   <div class="notice warn server" role="note" data-server={server}>
     <Icon name="alert" />
     {#if serverService}
-      <span class="grow"><b>{serverService.name}</b> is not running, so your sites cannot be opened.{#if lists.sites.length} Start on a site starts it too.{/if}</span>
+      <span class="grow"><b>{serverService.name}</b> is not running, so your sites cannot be opened.{#if lists.sites.length}{" "}Start on a site starts it too.{/if}</span>
     {:else}
       <span class="grow">Setting up the {serverName} service...</span>
     {/if}
