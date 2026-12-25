@@ -98,6 +98,20 @@
 - The API token stays in the data folder, is never shown again and never appears in a log or an error message.
 - API: `PUT` and `DELETE /api/tunnel/api-token`, `GET /api/tunnel/zones`, and `mode` and `hasApiToken` on the connector.
 
+### A fixed address on your own domain
+
+- **A site can have a permanent address such as `shop.example.com`.** Make a tunnel in Cloudflare's dashboard, paste its token (or the whole command Cloudflare shows) into Zero2Dev, give the site its public hostname and add the same name to the tunnel. It needs a domain of your own on Cloudflare; temporary `trycloudflare.com` addresses cannot have a name you choose.
+- **One connection for all sites**, started and stopped from Zero2Dev, and started with it if you choose. It says when it is connected and why it is not, tries again by itself, and stops trying when Cloudflare refuses the token. The token stays in the data folder, is never shown again and never appears on a command line or in a log.
+- The site is served under that name while it is started, and apps are told the visitor uses HTTPS. A tunnel publishes every hostname you add to it in Cloudflare, so use one just for Zero2Dev, and close any other program that runs the same token.
+- API: `/api/tunnel`, `PUT /api/sites/{id}/public` and `publicHostname` on a site; see `docs/API.md`, "Amendment: 0.0.7".
+
+### Or let Zero2Dev set it up with a Cloudflare API token
+
+- **Nothing to do in Cloudflare's dashboard.** Save an API token (Cloudflare Tunnel: Edit, DNS: Edit, Zone: Read), then give a site a name on one of your domains: Zero2Dev makes the tunnel, the route and the DNS record, and starts the connection. Deleting the site or changing the http port is passed on to Cloudflare.
+- **Your own DNS records are never changed or deleted.** A name that already has a record pointing elsewhere is refused. Saving the token only reads; removing it deletes the tunnel and the records Zero2Dev made, and if Cloudflare cannot be reached you can forget the token without touching them.
+- The API token stays in the data folder, is never shown again and never appears in a log or an error message.
+- API: `PUT` and `DELETE /api/tunnel/api-token`, `GET /api/tunnel/zones`, and `mode` and `hasApiToken` on the connector.
+
 ## 0.0.6
 
 ### Python

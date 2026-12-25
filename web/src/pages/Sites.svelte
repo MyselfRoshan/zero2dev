@@ -1,21 +1,21 @@
 <script lang="ts">
-  import { api } from "../lib/api";
-  import { setAllSites, startAllSites, startSite, stopSite } from "../lib/actions";
-  import { consumeFlag, consumeNewFlag, router, takeParam } from "../lib/router.svelte";
-  import { app, attempt, lists, loadSites, loadStatus } from "../lib/store.svelte";
-  import type { Site } from "../lib/types";
-  import AddressSettings from "../ui/AddressSettings.svelte";
-  import ConfirmDialog from "../ui/ConfirmDialog.svelte";
-  import Icon from "../ui/Icon.svelte";
-  import KindIcon from "../ui/KindIcon.svelte";
-  import { defaultEnding, isSiteServerService, lacksHostsLine, NO_HOSTS_LINE, serverLabel, siteAction, siteHealth, siteServer } from "../lib/sites";
-  import { publicBlocker, publicUrl } from "../lib/tunnel";
-  import { siteTargetOf } from "../lib/ux";
-  import PageHead from "../ui/PageHead.svelte";
-  import ShareDialog from "../ui/ShareDialog.svelte";
-  import SharePanel from "../ui/SharePanel.svelte";
-  import WebAddress from "../ui/WebAddress.svelte";
-  import SiteForm from "./SiteForm.svelte";
+  import { setAllSites, startAllSites, startSite, stopSite } from "../lib/actions"
+  import { api } from "../lib/api"
+  import { consumeFlag, consumeNewFlag, router, takeParam } from "../lib/router.svelte"
+  import { defaultEnding, isSiteServerService, lacksHostsLine, NO_HOSTS_LINE, serverLabel, siteAction, siteHealth, siteServer } from "../lib/sites"
+  import { app, attempt, lists, loadSites, loadStatus } from "../lib/store.svelte"
+  import { publicBlocker, publicUrl } from "../lib/tunnel"
+  import type { Site } from "../lib/types"
+  import { siteTargetOf } from "../lib/ux"
+  import AddressSettings from "../ui/AddressSettings.svelte"
+  import ConfirmDialog from "../ui/ConfirmDialog.svelte"
+  import Icon from "../ui/Icon.svelte"
+  import KindIcon from "../ui/KindIcon.svelte"
+  import PageHead from "../ui/PageHead.svelte"
+  import ShareDialog from "../ui/ShareDialog.svelte"
+  import SharePanel from "../ui/SharePanel.svelte"
+  import WebAddress from "../ui/WebAddress.svelte"
+  import SiteForm from "./SiteForm.svelte"
 
   let editing = $state<Site | "new" | null>(null);
   let deleting = $state<Site | null>(null);

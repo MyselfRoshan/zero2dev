@@ -136,11 +136,14 @@ Merging into `release` without a version bump publishes nothing: the run says th
 | Security          | Loopback only, bearer token, Host and Origin checks, single-use event tickets, Caddy admin API turned off |
 
 Not yet: database templates, auto-update, code signing.
+Not yet: database templates, auto-update, code signing.
 
 ## If a runtime will not install (Caddy, for example)
 
 1. Open **Runtimes**. The reason is under the row, with **Try again**, **Import file** and **Show installer log** (it is also the file `data\logs\installer.log`). The error names the step that failed.
+1. Open **Runtimes**. The reason is under the row, with **Try again**, **Import file** and **Show installer log** (it is also the file `data\logs\installer.log`). The error names the step that failed.
 2. On a company network, set a **Download proxy** in Settings (Go ignores the Windows system proxy).
+3. If downloads are blocked, get the archive with your browser (the reason links to the publisher's download page), then use **Import file**. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
 3. If downloads are blocked, get the archive with your browser (the reason links to the publisher's download page), then use **Import file**. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
 4. Antivirus can briefly lock a freshly extracted `caddy.exe`; Zero2Dev now retries for several seconds before giving up.
 
@@ -152,6 +155,7 @@ Not yet: database templates, auto-update, code signing.
 
 Browsers resolve `*.localhost` to your own machine, so no hosts-file edit or admin rights are needed.
 For HTTPS, Caddy makes its own local certificate authority. By default Zero2Dev does **not** add it to Windows (that is a system change).
+Either trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn on _Let Caddy trust its local certificate authority_ on the Sites page (**Address settings**, **Advanced**).
 Either trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn on _Let Caddy trust its local certificate authority_ on the Sites page (**Address settings**, **Advanced**).
 
 ## How it fits together

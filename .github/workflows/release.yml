@@ -103,7 +103,9 @@ jobs:
           cp ../README.md ../LICENSE ../CHANGELOG.md stage/
           # the zip has no docs folder, so the logo heading of the README becomes text
           sed -i '1s/.*/# Zero2Dev/' stage/README.md
-          (cd stage && zip -q -9 "../${NAME}.zip" zero2dev.exe README.md LICENSE CHANGELOG.md)
+          mkdir -p stage/docs/brand
+          cp ../docs/brand/lockup-{dark,light}.svg stage/docs/brand/
+          (cd stage && zip -q -9 "../${NAME}.zip" zero2dev.exe README.md LICENSE CHANGELOG.md docs/brand/lockup-{dark,light}.svg)
           # `<sha256>  <file>` lines: the format `sha256sum -c` and Get-FileHash users expect,
           # and the same format Zero2Dev's own installer reads.
           sha256sum "${NAME}.zip" "${NAME}.exe" > "zero2dev_${VERSION}_checksums.txt"

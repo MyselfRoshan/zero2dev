@@ -1,16 +1,16 @@
 <script lang="ts">
   // Everything about the addresses of sites, opened from the Sites page: the ports (as a style of address), the
   // ending new sites get, the hosts file, the user's own domain, and under Advanced the site server and HTTPS trust.
-  import { api } from "../lib/api";
-  import { app, errMessage, hostsSignal, toast } from "../lib/store.svelte";
-  import { caRootPath } from "../lib/installer";
-  import { defaultEnding, nginxCaPath, portStyle, serverLabel, siteServer, siteUrl, type PortStyle } from "../lib/sites";
-  import { hasErrors, parsePort, validateSettings, type SettingsField } from "../lib/validate";
-  import type { HostsStatus, PortsView, SiteServer } from "../lib/types";
-  import DomainConnector from "./DomainConnector.svelte";
-  import Icon from "./Icon.svelte";
-  import KindIcon from "./KindIcon.svelte";
-  import Modal from "./Modal.svelte";
+  import { api } from "../lib/api"
+  import { caRootPath } from "../lib/installer"
+  import { defaultEnding, nginxCaPath, portStyle, serverLabel, siteServer, siteUrl, type PortStyle } from "../lib/sites"
+  import { app, errMessage, hostsSignal, toast } from "../lib/store.svelte"
+  import type { HostsStatus, PortsView, SiteServer } from "../lib/types"
+  import { hasErrors, parsePort, validateSettings, type SettingsField } from "../lib/validate"
+  import DomainConnector from "./DomainConnector.svelte"
+  import Icon from "./Icon.svelte"
+  import KindIcon from "./KindIcon.svelte"
+  import Modal from "./Modal.svelte"
 
   type Props = {
     onclose: () => void;

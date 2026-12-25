@@ -1,13 +1,13 @@
 // The search of the top bar (Ctrl+K): every page, project, service, site and runtime, and what can be
 // done with each right now. Building and ranking the list is pure; ui/CommandPalette.svelte runs it.
-import { CARD_KINDS, isDatabase, kindLabel } from "./catalog";
-import { HELP_TOPICS, helpHref } from "./help";
-import { NAV_ITEMS } from "./nav";
-import { projectStatus, servicesLine } from "./projects";
-import { siteAction } from "./sites";
-import { TOURS } from "./tours";
-import type { Project, Runtime, Service, ServiceState, Site, SiteServer, Tunnel } from "./types";
-import { dbToolsFor, editorsFor, isActive, serviceKindLabel, serviceUrl } from "./ux";
+import { CARD_KINDS, isDatabase, kindLabel } from "./catalog"
+import { HELP_TOPICS, helpHref } from "./help"
+import { NAV_ITEMS } from "./nav"
+import { projectStatus, servicesLine } from "./projects"
+import { siteAction } from "./sites"
+import { TOURS } from "./tours"
+import type { Project, Runtime, Service, ServiceState, Site, SiteServer, Tunnel } from "./types"
+import { dbToolsFor, editorsFor, isActive, serviceKindLabel, serviceUrl } from "./ux"
 
 /** What Enter does. The dialog maps each one to the same action the pages use. */
 export type CommandAction =

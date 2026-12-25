@@ -50,6 +50,7 @@ Non-2xx responses always use this body (JSON):
 ```
 
 Codes: `bad_request` 400, `unauthorized` 401, `forbidden_host` 403, `forbidden_origin` 403, `not_found` 404,
+`conflict` 409 (e.g. port already in use, wrong state), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
 `conflict` 409 (e.g. port already in use, wrong state), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
 All success bodies are JSON, `Content-Type: application/json`. `204` for deletes and actions with no body.
 

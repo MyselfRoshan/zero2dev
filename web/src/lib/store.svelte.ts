@@ -1,6 +1,18 @@
-import { addedMessage } from "./catalog";
-import { ApiError, api, consumeTokenFromHash, getToken, onAuthFailure, setToken } from "./api";
-import { EventConnection, type EventType, type StreamState } from "./events";
+import { ApiError, api, consumeTokenFromHash, getToken, onAuthFailure, setToken } from "./api"
+import { addedMessage } from "./catalog"
+import { EventConnection, type EventType, type StreamState } from "./events"
+import type { KindProfile } from "./kinds"
+import { tabIcon } from "./mark"
+import {
+  THEME_CACHE_KEY,
+  applyTheme,
+  logoColors,
+  normalizeAccent,
+  normalizeMode,
+  resolveScheme,
+  themeCache,
+  type ThemeMode,
+} from "./theme"
 import type {
   CatalogEntry,
   CatalogStatus,
@@ -22,20 +34,8 @@ import type {
   Status,
   Tunnel,
   TunnelConnector,
-} from "./types";
-import type { KindProfile } from "./kinds";
-import { loadUpdateNotes, saveUpdateNotes } from "./updates";
-import {
-  THEME_CACHE_KEY,
-  applyTheme,
-  logoColors,
-  normalizeAccent,
-  normalizeMode,
-  resolveScheme,
-  themeCache,
-  type ThemeMode,
-} from "./theme";
-import { tabIcon } from "./mark";
+} from "./types"
+import { loadUpdateNotes, saveUpdateNotes } from "./updates"
 
 export const MAX_LOG_LINES = 2000;
 

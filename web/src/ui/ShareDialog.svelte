@@ -4,18 +4,18 @@
   // cloudflared prints it. Or a fixed one on the user's own domain: with an API token a subdomain and a domain here are
   // all of it; with a tunnel token the same name is entered in Cloudflare too.
   // What is missing for either (the site server, the site's own service) can be started right here.
-  import { untrack } from "svelte";
-  import { setSitePublic, startConnector } from "../lib/actions";
-  import { api } from "../lib/api";
-  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel";
-  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites";
-  import { app, errMessage, lists } from "../lib/store.svelte";
-  import type { Site } from "../lib/types";
-  import CopyButton from "./CopyButton.svelte";
-  import DomainNameFields from "./DomainNameFields.svelte";
-  import Icon from "./Icon.svelte";
-  import Modal from "./Modal.svelte";
-  import ServiceControls from "./ServiceControls.svelte";
+  import { untrack } from "svelte"
+  import { setSitePublic, startConnector } from "../lib/actions"
+  import { api } from "../lib/api"
+  import { isSiteServerService, serverLabel, siteServer } from "../lib/sites"
+  import { app, errMessage, lists } from "../lib/store.svelte"
+  import { DEFAULT_SHARE_HOURS, SHARE_HOURS, connectorBadge, connectorRuns, hostAndPort, hoursLabel, publicUrl } from "../lib/tunnel"
+  import type { Site } from "../lib/types"
+  import CopyButton from "./CopyButton.svelte"
+  import DomainNameFields from "./DomainNameFields.svelte"
+  import Icon from "./Icon.svelte"
+  import Modal from "./Modal.svelte"
+  import ServiceControls from "./ServiceControls.svelte"
 
   type Props = {
     site: Site;
@@ -40,6 +40,33 @@
   let busy = $state(false);
   let error = $state("");
   const ready = $derived(installed && serverRunning);
+
+  // ---- my domain: a site that has its name already opens here ----
+  const connector = $derived(app.connector);
+  let mode = $state<"temporary" | "domain">(untrack(() => (site.publicHostname ? "domain" : "temporary")));
+  const own = $derived(!!connector && (mode === "domain" || !temporary));
+  let hostname = $state(untrack(() => site.publicHostname ?? ""));
+  /** With an API token Zero2Dev makes the name, from a subdomain and a domain. */
+  const auto = $derived(connector?.mode === "api");
+  let autoName = $state("");
+  const setUp = $derived(!!connector && (auto || connector.hasToken));
+  let saving = $state<"" | "save" | "remove">("");
+  let saveError = $state("");
+  const wanted = $derived(auto ? autoName : hostname.trim());
+  const unsaved = $derived(auto ? !!wanted && wanted !== (site.publicHostname ?? "") : wanted !== (site.publicHostname ?? ""));
+
+  async function put(name: string) {
+    saving = name ? "save" : "remove";
+    saveError = await setSitePublic(site, name);
+    if (!saveError) hostname = site.publicHostname ?? "";
+    saving = "";
+  }
+  // With an API token an unchanged name can be saved again: a name that is older than the token has no DNS record yet.
+  const savable = $derived(!!wanted && (auto || unsaved));
+  function save(e: SubmitEvent) {
+    e.preventDefault();
+    if (savable && !saving) void put(wanted);
+  }
 
   // ---- my domain: a site that has its name already opens here ----
   const connector = $derived(app.connector);
@@ -181,9 +208,87 @@
           <span>Anyone who knows the address can open this site and everything it serves or passes on, for as long as the site is started and your domain is connected.</span>
         </div>
       {/if}
+      {@render missing()}
+      {#if error}<div class="notice bad" role="alert" data-testid="share-error"><Icon name="alert" /><span>{error}</span></div>{/if}
+    {:else if connector}
+      {@const badge = connectorBadge(connector.state)}
+      <p>Gives <b class="mono">{site.domain}</b> a fixed address on your own domain, such as <code>https://shop.yourdomain.com</code>. {auto ? "Zero2Dev sets it up in Cloudflare for you." : "Your domain has to be on Cloudflare."}</p>
+
+      {#if !setUp}
+        <div class="notice" data-testid="share-need-token">
+          <Icon name="info" />
+          <span>First set up your domain in Address settings. That is done once, for all sites.</span>
+        </div>
+      {:else}
+        {@render missing()}
+        <form id="public-form" class="field" onsubmit={save} novalidate>
+          {#if auto}
+            <DomainNameFields bind:name={autoName} current={site.publicHostname ?? ""} domain={site.domain} disabled={!!saving} invalid={!!saveError} onedit={() => (saveError = "")} />
+          {:else}
+            <label>
+              <span class="label">Address on your domain</span>
+              <input type="text" class="mono" bind:value={hostname} oninput={() => (saveError = "")} placeholder="shop.yourdomain.com" aria-invalid={!!saveError} autocomplete="off" autocapitalize="off" spellcheck="false" />
+            </label>
+          {/if}
+          {#if saveError}<span class="err" role="alert" data-testid="public-error">{saveError}</span>{/if}
+          {#if auto && saving}<span class="hint" role="status" data-testid="public-saving"><span class="spin" aria-hidden="true"></span> {saving === "save" ? "Setting this up in Cloudflare..." : "Removing it from Cloudflare..."}</span>{/if}
+        </form>
+      {/if}
+
+      {#if site.publicHostname}
+        {#if setUp}
+          {#if auto}
+            <p data-testid="public-saved"><a class="mono" href={publicUrl(site.publicHostname)} target="_blank" rel="noreferrer">{publicUrl(site.publicHostname)}</a> is the site's address on your domain.</p>
+            {#if !unsaved}<span class="hint" data-testid="public-resave">Does it not open? Press <b>Save</b> to make its DNS record in Cloudflare. A name you saved before the API token has none yet.</span>{/if}
+          {:else}
+            <div class="values" data-testid="public-values">
+              <h3>Now enter this in Cloudflare</h3>
+              <p class="small">Open your tunnel there and add a public hostname with these values. <span class="mono">{publicUrl(site.publicHostname)}</span> then opens this site.</p>
+              <dl>
+                <dt>Public hostname</dt>
+                <dd><code>{site.publicHostname}</code><CopyButton text={site.publicHostname} what="Public hostname" /></dd>
+                <dt>Type</dt>
+                <dd><code>HTTP</code></dd>
+                <dt>Service URL</dt>
+                <dd><code>{connector.service}</code><CopyButton text={connector.service} what="Service URL" /></dd>
+              </dl>
+              <span class="hint">Split into Subdomain and Domain there? Choose your domain, and put what comes before it in Subdomain. Type and URL in two boxes? Choose HTTP and enter <code>{hostAndPort(connector.service)}</code>.</span>
+            </div>
+          {/if}
+          <div class="row wrap" data-testid="public-connector" data-state={connector.state}>
+            <span>Your domain:</span>
+            <span role="status"><span class="badge {badge.dot}"><span class="dot" aria-hidden="true"></span>{badge.word}</span></span>
+            {#if connector.hasToken && !connectorRuns(connector.state)}
+              <button class="btn sm" type="button" disabled={!installed} onclick={() => startConnector()} aria-label="Start the connection to your domain"><Icon name="play" size={14} /> Start</button>
+            {/if}
+          </div>
+          {#if connector.error}<span class="err">{connector.error}</span>{/if}
+        {:else}
+          <p class="small">This site keeps the name <b class="mono">{site.publicHostname}</b>.</p>
+        {/if}
+        <div><button class="btn sm danger" type="button" disabled={!!saving} onclick={() => put("")}>Remove this address</button></div>
+        {#if auto}<span class="hint">Also removes the DNS record that Zero2Dev made for it.</span>{/if}
+      {/if}
+
+      {#if setUp}
+        <div class="notice warn">
+          <Icon name="alert" />
+          <span>Anyone who knows the address can open this site and everything it serves or passes on, for as long as the site is started and your domain is connected.</span>
+        </div>
+      {/if}
     {/if}
   </div>
   {#snippet footer()}
+    {#if !own}
+      <button class="btn" type="button" onclick={onclose}>Cancel</button>
+      <button class="btn primary" type="button" disabled={busy || !ready} onclick={start} data-testid="share-go">{#if busy}<span class="spin" aria-hidden="true"></span> Starting...{:else}Start sharing{/if}</button>
+    {:else if setUp}
+      <button class="btn" type="button" onclick={onclose}>{unsaved ? "Cancel" : "Close"}</button>
+      <button class="btn primary" type="submit" form="public-form" disabled={!!saving || !savable}>{#if saving === "save"}<span class="spin" aria-hidden="true"></span> Saving...{:else}Save{/if}</button>
+    {:else}
+      <button class="btn" type="button" onclick={onclose}>Cancel</button>
+      <button class="btn primary" type="button" onclick={onsetup}>Set up your domain</button>
+    {/if}
     {#if !own}
       <button class="btn" type="button" onclick={onclose}>Cancel</button>
       <button class="btn primary" type="button" disabled={busy || !ready} onclick={start} data-testid="share-go">{#if busy}<span class="spin" aria-hidden="true"></span> Starting...{:else}Start sharing{/if}</button>
@@ -240,6 +345,9 @@
   .hours .row {
     align-items: stretch;
   }
+  .hours .row {
+    align-items: stretch;
+  }
   .opt {
     display: flex;
     gap: 8px;
@@ -255,6 +363,47 @@
   }
   .opt span {
     display: grid;
+  }
+  .mode {
+    justify-self: start;
+    margin: 0;
+  }
+  form.field {
+    margin: 0;
+    gap: 8px;
+  }
+  .values {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+    margin: 0;
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+  }
+  code {
+    overflow-wrap: anywhere;
   }
   .mode {
     justify-self: start;

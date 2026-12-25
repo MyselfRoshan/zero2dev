@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test"
 import {
   DEFAULT_SHARE_HOURS,
   SHARE_HOURS,
@@ -14,7 +14,7 @@ import {
   splitHostname,
   suggestedSubdomain,
   tunnelPhase,
-} from "./tunnel";
+} from "./tunnel"
 
 describe("remainingText", () => {
   const end = "2026-12-01T14:00:00Z";

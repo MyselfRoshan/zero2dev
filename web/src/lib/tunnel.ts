@@ -1,6 +1,6 @@
 // Small helpers for the "Share" feature of the Sites page (docs/API.md, "Amendment: 0.0.7", sharing), and for
 // sites on the user's own domain through their Cloudflare tunnel.
-import type { Site, Tunnel, TunnelConnector } from "./types";
+import type { Site, Tunnel, TunnelConnector } from "./types"
 
 /** Hours a site can be shared for, the first one is the default (the daemon's DefaultHours is 4). */
 export const SHARE_HOURS = [1, 4, 8] as const;

@@ -2,20 +2,20 @@
 //   node mock/server.mjs                 -> http://127.0.0.1:7000  (token: devtoken)
 //   MOCK_PORT=7100 MOCK_EMPTY=1 node ... -> different port, no seed data
 // Host/Origin are NOT enforced. If ../internal/webui/dist exists it is served at / (same origin).
-import http from "node:http";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
-import { PHP_EXTENSIONS, PROFILES, preview, profileOf, validateSettings } from "./kinds.mjs";
 import * as databasesFeature from "./features/databases.mjs";
-import * as snapshotsFeature from "./features/snapshots.mjs";
-import * as migrationsFeature from "./features/migrations.mjs";
-import * as tasksFeature from "./features/tasks.mjs";
 import * as detectFeature from "./features/detect.mjs";
 import * as frameworksFeature from "./features/frameworks.mjs";
+import * as migrationsFeature from "./features/migrations.mjs";
 import * as newProjectFeature from "./features/newproject.mjs";
 import * as projectFileFeature from "./features/projectfile.mjs";
+import * as snapshotsFeature from "./features/snapshots.mjs";
+import * as tasksFeature from "./features/tasks.mjs";
+import { PHP_EXTENSIONS, PROFILES, preview, profileOf, validateSettings } from "./kinds.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 7000);
 const TOKEN = process.env.MOCK_TOKEN || "devtoken";
