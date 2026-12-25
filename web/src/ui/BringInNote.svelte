@@ -1,5 +1,5 @@
 <script module lang="ts">
-  // One shared, quiet read of what Import found, for every Runtimes card at once. Errors (an
+  // One shared, quiet read of what Import found, for every Runtimes row at once. Errors (an
   // older daemon without Import, the daemon measuring folders slowly) just hide the note.
   import { api } from "../lib/api";
   import type { MigrateSource, Migration } from "../lib/types";
@@ -77,10 +77,7 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  :global(.tile) > .bring-in {
-    padding: 0 12px 12px;
-  }
-  @media (max-width: 560px) {
+  @container rt-rows (max-width: 480px) {
     .bring-in {
       padding-left: 16px;
     }

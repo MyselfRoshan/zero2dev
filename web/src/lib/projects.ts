@@ -59,10 +59,10 @@ export function servicesLine(st: ProjectStatus): string {
   return `${st.running} of ${plural(st.services, "service")} running`;
 }
 
-/** "2 of 2 sites on" / "No sites". */
+/** "2 of 2 sites started" / "No sites". */
 export function sitesLine(st: ProjectStatus): string {
   if (st.sites === 0) return "No sites";
-  return `${st.sitesOn} of ${plural(st.sites, "site")} on`;
+  return `${st.sitesOn} of ${plural(st.sites, "site")} started`;
 }
 
 /** The word shown next to a project's dot: always paired with a colour, never colour alone. */

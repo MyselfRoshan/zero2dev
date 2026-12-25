@@ -99,3 +99,11 @@ export function consumeFlag(name: string): boolean {
   history.replaceState(null, "", location.pathname + location.search + location.hash.replace(flag, ""));
   return true;
 }
+
+/** The value of a parameter that asks for something once: `#/sites?share=<id>` opens that site's Share dialog.
+ *  It is removed after reading; "" when it is not there. */
+export function takeParam(name: string): string {
+  const v = hashParam(name);
+  if (v) history.replaceState(null, "", location.pathname + location.search + location.hash.replace(/\?.*$/, ""));
+  return v;
+}

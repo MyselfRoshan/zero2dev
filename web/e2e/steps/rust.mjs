@@ -11,21 +11,15 @@ export default async function steps({ page, BASE, step, apiCall, shot, assert, p
   await step("rust: the Runtimes page installs Rust from its card", async () => {
     await page.goto(BASE + "/#/runtimes");
     await card.waitFor();
-    await card
-      .getByText(/needs no administrator install/)
-      .first()
-      .waitFor();
-    await card
-      .getByText(/needs MinGW/)
-      .first()
-      .waitFor();
     const toggle = card.locator("button.toggle");
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await card.getByText(/needs no administrator install/).waitFor();
+    await card.getByText(/needs MinGW/).waitFor();
     await card.getByLabel(/^Install (a|another) version$/).selectOption("rust-1.100.0");
     await card.getByRole("button", { name: "Install", exact: true }).click();
+    // the message, not "Not installed." in the row
     await page
-      .getByText("Rust 1.100.0 (stable, GNU) installed.")
-      .or(page.getByText(/Rust .*installed\./))
+      .getByText(/^Rust 1\.100\.0 .*installed\.$/)
       .first()
       .waitFor({ timeout: 15000 });
     const rts = await apiCall("GET", "/api/runtimes");

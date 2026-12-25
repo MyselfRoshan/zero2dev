@@ -5,7 +5,7 @@
 // "port" a change, "fail-me" makes the job fail; an export to a file that was exported before is "exists".
 export default async function steps({ page, BASE, step, apiCall, assert }) {
   const dlg = () => page.getByTestId("export-dialog");
-  const row = (name) => page.locator(`tr[data-project="${name}"]`);
+  const row = (name) => page.locator(`article[data-project="${name}"]`);
   const path = () => page.getByTestId("import-path");
   const check = async (p) => {
     await path().fill(p);

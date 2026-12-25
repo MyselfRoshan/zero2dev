@@ -46,6 +46,14 @@ const ctx = await browser.newContext({
 });
 ctx.setDefaultTimeout(8000);
 const page = await ctx.newPage();
+// The browser tells the page about a new #/route a moment after goto() is done. Two in a row would both be heard
+// after the second, and a form that was left and opened again would stay as it was.
+const open = page.goto.bind(page);
+page.goto = async (url, options) => {
+  const response = await open(url, options);
+  await page.evaluate(() => new Promise((heard) => requestAnimationFrame(() => setTimeout(heard))));
+  return response;
+};
 const external = [];
 page.on("request", (r) => {
   if (!r.url().startsWith(BASE) && !r.url().startsWith("data:")) external.push(r.url());
@@ -86,7 +94,8 @@ await step("token in URL fragment is stored and removed", async () => {
   await shot(page, "01-dashboard-empty");
 });
 
-// Runtime rows are one line until opened; expand() opens one (Manage / Install...).
+// The usual thing is one press in a runtime's row (e2e/steps/runtimes.mjs); expand() folds the rest of it out
+// (Manage / Other versions).
 const expand = async (kind) => {
   const b = page.locator(`article[data-kind="${kind}"] button.toggle`);
   if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
@@ -156,9 +165,9 @@ await step("runtimes: a card per kind, first check, version list per kind", asyn
   await page.getByText("Already up to date").waitFor();
 });
 
-await step("install shows progress; a second version installs side by side; update hint", async () => {
-  await expand("node");
+await step("install shows progress; an update installs side by side and says what is left to do", async () => {
   const node = card("node");
+  // another version than the one the row offers
   await expand("node");
   await picker("node").selectOption("node-26.13.1");
   await node.getByRole("button", { name: "Install", exact: true }).click();
@@ -182,15 +191,14 @@ await step("install shows progress; a second version installs side by side; upda
   await li("node", "26.13.1").getByTestId("default-badge").waitFor();
   assert.equal(await node.getByRole("button", { name: /Make .* the default/ }).count(), 0);
   assert.ok(await node.getByRole("button", { name: "Installed", exact: true }).isDisabled());
-  // update hint for the 26 line; selecting it and installing keeps the old version
-  await node.getByTestId("update-node").getByText("Update available:").waitFor();
-  await node.getByTestId("update-node").locator("b", { hasText: "26.14.0" }).waitFor();
-  await node.getByRole("button", { name: /^Select 26.14.0/ }).click();
+  // the update of the 26 line is offered beside its version and, folded, in the row; it keeps the old version
+  await li("node", "26.13.1").getByRole("button", { name: "Update Node.js 26.13.1 to 26.14.0" }).waitFor();
+  await node.locator("button.toggle").click();
+  await node.getByRole("button", { name: "Update Node.js to 26.14.0" }).click();
+  const next = node.getByTestId("update-next");
+  await next.getByText("26.13.1 is still the default.").waitFor({ timeout: 15000 });
   await expand("node");
-  assert.equal(await picker("node").inputValue(), "node-26.14.0");
-  await node.getByRole("button", { name: "Install", exact: true }).click();
-  await expand("node");
-  await li("node", "26.14.0").waitFor({ timeout: 15000 });
+  await li("node", "26.14.0").waitFor();
   await expand("node");
   await li("node", "26.13.1").waitFor();
   assert.equal(await node.locator("li[data-runtime]").count(), 2);
@@ -201,8 +209,13 @@ await step("install shows progress; a second version installs side by side; upda
   assert.equal(await li("node", "26.14.0").getByTestId("default-badge").count(), 0);
   await expand("node");
   await li("node", "26.14.0").getByRole("button", { name: "Make Node.js 26.14.0 the default" }).waitFor();
-  assert.equal(await node.getByTestId("update-node").count(), 0);
-  assert.ok(await node.getByRole("button", { name: "Installed", exact: true }).isDisabled());
+  assert.equal(await node.getByRole("button", { name: /^Update Node.js/ }).count(), 0);
+  // kept on purpose: the row stops asking, also after a reload
+  await next.getByRole("button", { name: "Keep Node.js 26.13.1" }).click();
+  await next.waitFor({ state: "detached" });
+  await page.reload();
+  await node.getByTestId("count-node").getByText("26.14.0").waitFor();
+  assert.equal(await next.count(), 0);
 });
 
 await step("detect and register one-click, register by path validation", async () => {
@@ -259,9 +272,7 @@ await step("failed install shows full error, network hint and installer log", as
 });
 
 await step("import: validation, server errors, failure then success", async () => {
-  await expand("node");
-  const node = card("node");
-  await node.getByRole("button", { name: "Import file for Node.js 20.18.0" }).click();
+  await page.locator('[data-failed="node-20.18.0"]').getByRole("button", { name: "Import file" }).click();
   const dlg = page.getByRole("dialog");
   await dlg.getByText("Zero2Dev works on a copy of this file").waitFor();
   await dlg.getByRole("button", { name: "Import file" }).click();
@@ -306,7 +317,7 @@ await step("import: validation, server errors, failure then success", async () =
   await go.getByText(/1\.23\.3: Importing/).waitFor();
   await expand("go");
   await li("go", "1.23.3").waitFor({ timeout: 15000 });
-  await go.getByTestId("update-go").locator("b", { hasText: "1.23.4" }).waitFor();
+  await go.getByRole("button", { name: "Update Go 1.23.3 to 1.23.4" }).waitFor();
 });
 
 await step("unverified entries: confirm first, then acceptUnverified", async () => {
@@ -683,14 +694,22 @@ await step("sites: caddy notice, create site, domain validation", async () => {
   await page.getByRole("button", { name: "Create site" }).click();
   const row = page.locator('tr[data-site="demo.localhost"]');
   await row.waitFor();
-  assert.equal(await row.getByRole("link").getAttribute("href"), "http://demo.localhost:8080");
-  // one-click off and on, like stopping and starting a service
-  await row.getByRole("button", { name: "Disable Demo" }).click();
-  await row.getByText("disabled", { exact: true }).waitFor();
-  assert.equal(await row.getByRole("link").count(), 0, "a disabled site's address is not a link");
-  await row.getByRole("button", { name: "Enable Demo" }).click();
-  await row.getByText("enabled", { exact: true }).waitFor();
-  await row.getByRole("link").waitFor();
+  const link = row.getByRole("link", { name: /demo\.localhost/ });
+  assert.equal(await link.getAttribute("href"), "http://demo.localhost:8080");
+  // being switched on is not enough: the status says what is in the way
+  await row.getByTestId("site-status").getByText("Caddy is not installed").waitFor();
+  // one button: Start while the site waits for something, else Stop
+  const upBefore = await runningServices();
+  const run = row.getByTestId("site-run");
+  if ((await run.textContent()).includes("Start")) await run.click(); // starts its stopped service
+  await row.getByRole("button", { name: "Stop site Demo" }).click();
+  await row.locator('[data-testid="site-status"][data-state="off"]').waitFor();
+  assert.equal(await link.count(), 0, "a stopped site's address is not a link");
+  await row.getByRole("button", { name: "Start site Demo" }).click();
+  await row.locator('[data-testid="site-status"][data-state="down"]').waitFor();
+  await stopStartedSince(upBefore);
+  await row.locator('[data-testid="site-status"][data-state="down"]').waitFor();
+  await link.waitFor();
   // install caddy -> notice changes
   await page.goto(BASE + "/#/runtimes");
   await page.getByText(/Version lists checked/).waitFor();
@@ -733,7 +752,7 @@ await step("settings: change and persist", async () => {
   assert.equal(await dialog.getByLabel("HTTP port", { exact: true }).inputValue(), "8081");
   await dialog.getByText("Advanced: site server and HTTPS").click();
   assert.ok(await dialog.getByLabel("Let Caddy trust its local certificate authority").isChecked());
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).last().click();
 
   await page.goto(BASE + "/#/settings");
   const proxy = page.getByLabel("Download proxy (optional)");
@@ -1031,26 +1050,6 @@ await step("dashboard: tiles, live service cards, activity", async () => {
   await card.locator('.badge[data-state="stopped"]').waitFor({ timeout: 8000 });
 });
 
-await step("runtimes: grid view, remembered after a reload", async () => {
-  await page.goto(BASE + "/#/runtimes");
-  await page.getByRole("button", { name: "Grid" }).click();
-  await page.locator("article.rt.tile").first().waitFor();
-  await page.reload();
-  assert.equal(await page.getByRole("button", { name: "Grid" }).getAttribute("aria-pressed"), "true");
-  assert.ok((await page.locator("article.rt.tile").count()) > 5);
-  // a tile opens its details in a dialog; the grid itself stays as it is
-  await page.getByRole("button", { name: "Manage Node.js" }).click();
-  const det = page.locator('[data-kind-dialog="node"]');
-  await det.getByText("Installed", { exact: true }).waitFor();
-  await det.getByRole("heading", { name: "Install another version" }).waitFor();
-  await shot(page, "22-runtimes-grid");
-  await page.getByRole("dialog").locator(".dlg-foot").getByRole("button", { name: "Close", exact: true }).click();
-  await det.waitFor({ state: "detached" });
-  assert.equal(await page.locator("article.rt.open").count(), 0, "no tile spans the grid");
-  await page.getByRole("button", { name: "List" }).click();
-  assert.equal(await page.locator("article.rt.tile").count(), 0);
-});
-
 await step("help: the Create a service tutorial guides and completes", async () => {
   await page.goto(BASE + "/#/help");
   await page.getByRole("heading", { name: "Tutorials" }).waitFor();
@@ -1200,6 +1199,14 @@ await step(
 );
 
 // ---- 0.0.4: bulk buttons, projects, start order, crash restart, .env file, terminal, command line ----
+// A site's Start also starts services; a step that used it stops them again, so later steps find what they left.
+async function runningServices() {
+  return (await apiCall("GET", "/api/services")).filter((s) => s.state === "running" || s.state === "starting");
+}
+async function stopStartedSince(before) {
+  for (const s of await runningServices())
+    if (!before.some((b) => b.id === s.id)) await apiCall("POST", `/api/services/${s.id}/stop`);
+}
 const customService = (name, extra = {}) => ({
   name,
   kind: "custom",
@@ -1241,7 +1248,7 @@ await step("services: Start all and Stop all, dependencies first", async () => {
     await serviceRow(name).getByText("stopped", { exact: true }).waitFor({ timeout: 10000 });
 });
 
-await step("sites: Enable all and Disable all", async () => {
+await step("sites: Start all and Stop all", async () => {
   await apiCall("POST", "/api/sites", {
     name: "Docs",
     domain: "docs.localhost",
@@ -1252,26 +1259,32 @@ await step("sites: Enable all and Disable all", async () => {
   });
   await page.goto(BASE + "/#/sites");
   const docs = page.locator('tr[data-site="docs.localhost"]');
-  await docs.getByText("disabled", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Enable all sites" }).click();
+  const status = (state) => page.locator(`tr[data-site] [data-testid="site-status"][data-state="${state}"]`);
+  const docsOff = docs.locator('[data-testid="site-status"][data-state="off"]');
+  await docsOff.waitFor();
+  const upBefore = await runningServices();
+  await page.getByRole("button", { name: "Start all sites" }).click();
   await page
-    .getByText(/Enabled \d+ sites?\./)
+    .getByText(/Started \d+ sites?\./)
     .first()
     .waitFor();
-  await docs.getByText("enabled", { exact: true }).waitFor();
-  assert.equal(await page.locator("tr[data-site] .badge.stopped").count(), 0, "every site is on");
-  assert.ok(await page.getByRole("button", { name: "Enable all sites" }).isDisabled(), "nothing left to enable");
-  await page.getByRole("button", { name: "Disable all sites" }).click();
+  await docsOff.waitFor({ state: "detached" });
+  assert.equal(await status("off").count(), 0, "every site is on");
+  // what the sites need was started too, so there is nothing left to start
+  await page.locator('button[aria-label="Start all sites"]:disabled').waitFor();
+  await page.getByRole("button", { name: "Stop all sites" }).click();
   await page
-    .getByText(/Disabled \d+ sites?\./)
+    .getByText(/Stopped \d+ sites?\./)
     .first()
     .waitFor();
-  await docs.getByText("disabled", { exact: true }).waitFor();
-  assert.equal(await page.locator("tr[data-site] .badge.running").count(), 0, "every site is off");
-  assert.ok(await page.getByRole("button", { name: "Disable all sites" }).isDisabled(), "nothing left to disable");
+  await docsOff.waitFor();
+  assert.equal(await status("off").count(), await page.locator("tr[data-site]").count(), "every site is off");
+  assert.ok(await page.getByRole("button", { name: "Stop all sites" }).isDisabled(), "nothing left to stop");
   await shot(page, "27-sites-disabled");
-  await page.getByRole("button", { name: "Enable all sites" }).click();
-  await docs.getByText("enabled", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Start all sites" }).click();
+  await docsOff.waitFor({ state: "detached" });
+  await page.locator('button[aria-label="Start all sites"]:disabled').waitFor();
+  await stopStartedSince(upBefore);
 });
 
 await step("projects: create, Start and Stop, shown on the dashboard, delete", async () => {
@@ -1317,21 +1330,27 @@ await step("projects: create, Start and Stop, shown on the dashboard, delete", a
     ["Order web", "Order base"],
     "the list order is saved",
   );
-  const row = page.locator('tr[data-project="Order stack"]');
+  const row = page.locator('article[data-project="Order stack"]');
+  const state = (st) => row.locator(`[data-testid="project-state"][data-state="${st}"]`);
   await row.waitFor();
   await row.getByTestId("project-services-count").getByText("0 of 2 services running").waitFor();
-  await row.getByTestId("project-sites-count").getByText("0 of 1 site on").waitFor();
+  await row.getByTestId("project-sites-count").getByText("0 of 1 site started").waitFor();
+  // its services are listed in the order they start, whatever order they were ticked in
+  assert.deepEqual(await row.locator("ol article.svc").evaluateAll((els) => els.map((e) => e.dataset.service)), [
+    "Order base",
+    "Order web",
+  ]);
   await shot(page, "28-projects");
   // Start: the site goes on, the services start (the one that waits for the other after it)
   await row.getByRole("button", { name: "Start Order stack" }).click();
-  await row.locator('.badge[data-state="running"]').waitFor({ timeout: 10000 });
+  await state("running").waitFor({ timeout: 10000 });
   await row.getByTestId("project-services-count").getByText("2 of 2 services running").waitFor();
-  await row.getByTestId("project-sites-count").getByText("1 of 1 site on").waitFor();
+  await row.getByTestId("project-sites-count").getByText("1 of 1 site started").waitFor();
   // Stop: the services stop, the site stays on
   await row.getByRole("button", { name: "Stop Order stack" }).click();
-  await row.locator('.badge[data-state="stopped"]').waitFor({ timeout: 10000 });
+  await state("stopped").waitFor({ timeout: 10000 });
   await row.getByTestId("project-services-count").getByText("0 of 2 services running").waitFor();
-  await row.getByTestId("project-sites-count").getByText("1 of 1 site on").waitFor();
+  await row.getByTestId("project-sites-count").getByText("1 of 1 site started").waitFor();
   // the dashboard lists it with the same buttons
   await page.goto(BASE + "/#/dashboard");
   const dash = page.getByTestId("dash-projects");
@@ -1581,6 +1600,9 @@ await step(
     "govars",
     "hosts",
     "tunnel",
+    "navigate",
+    "runtimes",
+    "help",
   ]) {
     const { default: steps } = await import(`./steps/${f}.mjs`);
     await steps(t);

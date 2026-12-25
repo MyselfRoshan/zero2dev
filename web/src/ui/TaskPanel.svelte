@@ -24,7 +24,7 @@
 <script lang="ts">
   // "Run a task" on a service's page (0.0.6): ready-made tasks of its kind (npm install, composer
   // install, go mod download ...), the scripts of a Node project's package.json, and a program of
-  // your own. The output goes to the service's log, shown under "Live output" on the same page.
+  // your own. The output goes to the service's log, shown in "Live output" on the same page.
   // docs/API.md, "One-off tasks". There is no Cancel: the daemon has none.
   import { untrack } from "svelte";
   import { api, ApiError } from "../lib/api";
@@ -150,7 +150,7 @@
   <section class="section-card task-panel" aria-labelledby="task-panel-h" data-testid="task-panel" data-service={service.id} data-busy={off ? "true" : "false"} data-tour="task-panel">
     <header>
       <h2 id="task-panel-h"><Icon name="terminal" size={16} /> Run a task</h2>
-      <p>One-off commands that run in {service.name}'s project folder, with the environment it starts with. The output appears under Live output below.</p>
+      <p>One-off commands that run in {service.name}'s project folder, with the environment it starts with. The output appears in Live output above.</p>
     </header>
     <div class="body">
       {#if running && ref}

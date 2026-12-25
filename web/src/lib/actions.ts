@@ -1,10 +1,10 @@
 import { api } from "./api";
-import { attempt, loadServices, loadSites, loadStatus, toast } from "./store.svelte";
-import { isDatabase } from "./catalog";
-import type { Service } from "./types";
+import { siteAction, siteNeeds, siteServer } from "./sites";
+import { app, attempt, lists, loadServices, loadSites, loadStatus, toast } from "./store.svelte";
+import type { Service, Site } from "./types";
 import { sitesBulkMessage, startAllMessage, stopAllMessage } from "./ux";
 
-export const isActive = (s: Service) => s.state === "running" || s.state === "starting";
+export { isActive, serviceUrl } from "./ux";
 
 // The 202 body of start/stop/restart is a snapshot taken before the daemon's own
 // `service.status` events, and a fast stop can deliver those events first. Applying the
@@ -53,6 +53,58 @@ export async function setAllSites(on: boolean, projectId?: string): Promise<void
   const m = sitesBulkMessage(r, on);
   toast(m.kind, m.text);
 }
+/** Starts what the sites wait for: the web server first, then their services, each once. */
+async function startNeeded(sites: Site[]): Promise<boolean> {
+  await loadServices(); // switching a site on can itself restart the web server
+  const server = siteServer(app.settings);
+  const needed = new Map<string, Service>();
+  for (const s of sites) for (const svc of siteNeeds(s, lists.services, server)) needed.set(svc.id, svc);
+  const inOrder = [...needed.values()].sort((a, b) => Number(b.kind === server) - Number(a.kind === server));
+  let ok = true;
+  for (const svc of inOrder) {
+    const r = await attempt(() => api.startService(svc.id));
+    await afterAction(r);
+    ok &&= !!r;
+  }
+  return ok;
+}
+/** The Start of a site: switches it on and starts what it needs. */
+export async function startSite(s: Site): Promise<void> {
+  if (!s.enabled) {
+    if (!(await attempt(() => api.enableSite(s.id)))) return;
+    await loadSites();
+  }
+  if (await startNeeded([{ ...s, enabled: true }])) toast("success", `${s.name} started.`);
+}
+/** The Stop of a site: takes its address offline. Services keep running; they may serve other things. */
+export async function stopSite(s: Site): Promise<void> {
+  const r = await attempt(() => api.disableSite(s.id), `${s.name} stopped.`);
+  if (r) await loadSites();
+}
+/** Start all on the sites: every site on with one restart of the web server, then what they need. */
+export async function startAllSites(): Promise<void> {
+  const server = siteServer(app.settings);
+  const waiting = lists.sites.filter((s) => siteAction(s, lists.services, server) === "start").length;
+  const r = await attempt(() => api.enableAllSites());
+  if (!r) return;
+  await loadSites();
+  if (await startNeeded(lists.sites)) toast("success", `Started ${waiting === 1 ? "1 site" : `${waiting} sites`}.`);
+}
+/** A project's Start also switches its sites on, its Stop switches them off. */
+export async function startProject(id: string): Promise<void> {
+  await startAll(id);
+  await loadSites();
+}
+/** With no service running only the sites are left to switch off, and the message then says that. */
+export async function stopProject(id: string, running: number): Promise<void> {
+  if (running > 0) await stopAll(id);
+  else await setAllSites(false, id);
+  await loadSites();
+}
+/** Ends the public address of a shared site; the panel under it goes with the tunnel.changed event. */
+export async function stopSharing(s: Site): Promise<void> {
+  await attempt(() => api.stopSharing(s.id).then(() => true), `${s.name} is not shared any more.`);
+}
 /** Opens a console in the service's folder with the environment the service runs with. */
 export async function openTerminal(s: Service): Promise<void> {
   await attempt(() => api.openTerminal(s.id), "Terminal opened.");
@@ -70,9 +122,4 @@ export async function deleteService(s: Service): Promise<boolean> {
     void loadStatus();
   }
   return !!ok;
-}
-
-/** The browser address of a service; databases have none (they are not web servers). */
-export function serviceUrl(s: Service): string | null {
-  return s.port > 0 && !isDatabase(s.kind) ? `http://127.0.0.1:${s.port}` : null;
 }

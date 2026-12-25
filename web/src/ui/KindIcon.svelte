@@ -37,7 +37,10 @@
     mariadb, mysql, postgres, redis, mailpit, vscode, vscodium, notepadpp, heidisql, dbeaver,
   };
   // Monochrome marks get their brand colour (chosen to stay readable on light and dark backgrounds).
+  // Rust's mark is black and MySQL's a dark teal: on a dark background both need a lighter one.
   const tint: Record<string, string> = {
+    rust: "var(--text)",
+    mysql: "light-dark(#00546b, #4f93c1)",
     caddy: "#1f88c0",
     vscodium: "#2f80ed",
     notepadpp: "#4a9c32",
@@ -66,5 +69,9 @@
     justify-content: center;
     flex: none;
     vertical-align: middle;
+  }
+  .kind-icon[data-kind-icon="rust"],
+  .kind-icon[data-kind-icon="mysql"] :global(path) {
+    fill: currentColor;
   }
 </style>

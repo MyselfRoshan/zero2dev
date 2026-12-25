@@ -13,10 +13,20 @@
 
   type Props = {
     onclose: () => void;
-    /** Show the Advanced part open (the "use the other site server" link). */
-    advanced?: boolean;
+    /** Open at one part: the hosts file ("Add the line"), or the site server under Advanced ("use nginx instead"). */
+    part?: "hosts" | "server";
   };
-  let { onclose, advanced = false }: Props = $props();
+  let { onclose, part }: Props = $props();
+
+  // That part is scrolled into view and has the focus; without one the dialog starts at the top as every other.
+  let hostsPart = $state<HTMLElement>();
+  let serverPart = $state<HTMLElement>();
+  $effect(() => {
+    const el = part === "hosts" ? hostsPart : part === "server" ? serverPart : undefined;
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    el.querySelector<HTMLElement>("button:not(:disabled), input:checked")?.focus({ preventScroll: true });
+  });
 
   let style = $state<PortStyle>("default");
   let httpPort = $state("8080");
@@ -45,6 +55,18 @@
   });
 
   const ending = $derived(endingPick === "other" ? otherEnding.trim().replace(/^\./, "").toLowerCase() : endingPick);
+  // The hosts file acts at once. With nothing else changed there is nothing to save or to cancel.
+  const changed = $derived.by(() => {
+    const s = app.settings;
+    if (!s || !filled) return false;
+    return (
+      ending !== defaultEnding(s.domainSuffix) ||
+      parsePort(httpPort) !== s.proxyHttpPort ||
+      parsePort(httpsPort) !== s.proxyHttpsPort ||
+      server !== siteServer(s) ||
+      trustCA !== (s.trustLocalCA ?? false)
+    );
+  });
   const sample = $derived(`shop.${ending || "localhost"}`);
 
   // ---- ports 80 and 443: asked who holds them before they can be saved ----
@@ -85,7 +107,7 @@
   }
 
   // ---- the hosts file: acts at once, not with Save ----
-  let hosts = $state<HostsStatus | null>(null);
+  let hosts = $state<HostsStatus | null>(app.hosts);
   let hostsBusy = $state(false);
   let hostsError = $state("");
   let hostsActionError = $state("");
@@ -223,7 +245,7 @@
       {#if errors.domainSuffix}<span class="err">{errors.domainSuffix}</span>{:else}<span class="hint">Only what a new site starts with. Each site can use any ending.</span>{/if}
     </fieldset>
 
-    <fieldset class="part" data-testid="hosts-card">
+    <fieldset class="part" bind:this={hostsPart} data-testid="hosts-card">
       <legend>Domains outside .localhost</legend>
       {#if hosts && !hosts.supported}
         <p class="muted small">The hosts file can only be changed on Windows.</p>
@@ -258,7 +280,7 @@
       </details>
     </fieldset>
 
-    <details class="more part" open={advanced} data-testid="address-advanced">
+    <details class="more part" open={part === "server"} bind:this={serverPart} data-testid="address-advanced">
       <summary>Advanced: site server and HTTPS</summary>
       <div class="adv">
         <fieldset class="server-pick" data-testid="group-server">
@@ -310,8 +332,8 @@
     </details>
   </form>
   {#snippet footer()}
-    <button class="btn" type="button" onclick={onclose}>Cancel</button>
-    <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked} title={blocked ? "Ports 80 and 443 cannot be used yet" : undefined}>Save</button>
+    <button class="btn" type="button" onclick={onclose}>{changed ? "Cancel" : "Close"}</button>
+    <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked || !changed} title={blocked ? "Ports 80 and 443 cannot be used yet" : changed ? undefined : "Nothing has changed"}>Save</button>
   {/snippet}
 </Modal>
 
@@ -369,6 +391,9 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .row:has(> .opt) {
+    align-items: stretch;
+  }
   .row > .opt.grow {
     flex: 1 1 140px;
   }
@@ -384,6 +409,10 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
+  }
+  .portlist li > :global(svg) {
+    flex: none;
+    margin-top: 4px;
   }
   .stack-s {
     display: grid;

@@ -2,7 +2,7 @@
 //   export default async function steps(t)
 // The mock plays the daemon and cloudflared: Share needs the cloudflared runtime and an enabled site, the tunnel starts
 // without an address and gets one a moment later, and it ends on Stop or when the site goes off.
-export default async function steps({ page, BASE, step, apiCall, assert }) {
+export default async function steps({ page, BASE, step, apiCall, assert, customService }) {
   await step(
     "share: the dialog warns, needs cloudflared, then the site gets a public address and Stop ends it",
     async () => {
@@ -100,13 +100,13 @@ export default async function steps({ page, BASE, step, apiCall, assert }) {
       await row.getByTestId("share-site").click();
       await page.getByTestId("share-go").click();
       await panel.getByTestId("tunnel-url").waitFor({ timeout: 8000 });
-      await row.getByRole("button", { name: "Disable Share demo" }).click();
+      await row.getByRole("button", { name: "Stop site Share demo" }).click();
       await page.waitForFunction(
         async () =>
           (await (await fetch("/api/tunnels", { headers: { Authorization: "Bearer devtoken" } })).json()).length === 0,
       );
       const refused = await apiCall("POST", `/api/sites/${site.id}/share`, { hours: 4 });
-      assert.match(refused.error?.message ?? "", /Switch the site on first/);
+      assert.match(refused.error?.message ?? "", /Start the site first/);
 
       // a network that cannot find the address: the row says so (with the reason) and offers no link
       const slow = await apiCall("POST", "/api/sites", {
@@ -141,6 +141,57 @@ export default async function steps({ page, BASE, step, apiCall, assert }) {
       await page.reload();
     },
   );
+
+  await step("share: the dialog starts what the site is missing, one after the other", async () => {
+    const cf = (await apiCall("GET", "/api/runtimes")).some((r) => r.kind === "cloudflared")
+      ? null
+      : await apiCall("POST", "/api/runtimes/register", {
+          kind: "cloudflared",
+          binary: "C:\\tools\\cloudflared\\cloudflared.exe",
+          version: "2026.12.0",
+        });
+    const caddy = (await apiCall("GET", "/api/services")).find((x) => x.kind === "caddy");
+    assert.notEqual(caddy.state, "running", "the step before stopped it");
+    const app = await apiCall("POST", "/api/services", customService("Shared app", { port: 3777 }));
+    const site = await apiCall("POST", "/api/sites", {
+      name: "Shared app",
+      domain: "shared-app.localhost",
+      type: "proxy",
+      serviceId: app.id,
+    });
+    await page.goto(BASE + "/#/dashboard");
+    await page.reload();
+    // the search leads to the dialog, it never makes a site public by itself
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search or run a command" }).fill("share shared-app");
+    await page.keyboard.press("Enter");
+    const dlg = page.getByTestId("share-dialog");
+    const go = page.getByTestId("share-go");
+    await dlg
+      .getByTestId("share-need-server")
+      .getByRole("button", { name: `Start ${caddy.name}` })
+      .click();
+    // the site server runs now; the service behind the site does not, which only warns
+    const need = dlg.getByTestId("share-need-service");
+    await need.getByText(/Shared app is not running/).waitFor();
+    assert.equal(await go.isEnabled(), true);
+    await need.getByRole("button", { name: "Start Shared app" }).click();
+    await need.waitFor({ state: "detached" });
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    assert.deepEqual(await apiCall("GET", "/api/tunnels"), []);
+    for (const id of [app.id, caddy.id]) await apiCall("POST", `/api/services/${id}/stop`);
+    await page.waitForFunction(
+      async (sid) =>
+        (await (await fetch("/api/services/" + sid, { headers: { Authorization: "Bearer devtoken" } })).json())
+          .state === "stopped",
+      caddy.id,
+      { timeout: 8000 },
+    );
+    await apiCall("DELETE", `/api/sites/${site.id}`);
+    await apiCall("DELETE", `/api/services/${app.id}`);
+    if (cf?.id) await apiCall("DELETE", `/api/runtimes/${cf.id}`);
+    await page.reload();
+  });
 
   await step("share: the API refuses bad hours and a site that is not shared", async () => {
     const bad = await apiCall("POST", "/api/sites/nope/share", { hours: 99 });

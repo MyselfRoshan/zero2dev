@@ -110,7 +110,7 @@
 <div class="theme-menu" bind:this={root}>
   <button
     type="button"
-    class="btn sm ghost icon"
+    class="btn ghost icon"
     class:on={open}
     bind:this={trigger}
     onclick={() => (open ? close() : (open = true))}
@@ -122,7 +122,7 @@
     title="Theme and accent colour"
     data-testid="theme-toggle"
   >
-    <Icon name={mode.icon} size={15} />
+    <Icon name={mode.icon} />
   </button>
 
   {#if open}

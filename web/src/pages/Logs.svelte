@@ -55,7 +55,8 @@
 
 <style>
   .vh {
-    height: calc(100vh - 52px - 24px - 40px - 70px);
+    /* down to the bottom of the window: the top bar, the page's padding and its first line are taken */
+    height: calc(100vh - 168px);
     min-height: 320px;
   }
 </style>

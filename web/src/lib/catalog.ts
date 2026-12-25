@@ -92,6 +92,11 @@ export const RUNTIME_GROUPS: RuntimeGroup[] = [
 /** Groups whose kinds can be services (editors and database tools are opened, not run as services). */
 export const SERVICE_GROUP_IDS: RuntimeGroup["id"][] = ["languages", "servers", "databases", "mail"];
 
+/** Whether services run on it: a language, a web server, a database or the mail catcher. */
+export function isServiceKind(kind: string): boolean {
+  return RUNTIME_GROUPS.some((g) => SERVICE_GROUP_IDS.includes(g.id) && g.kinds.includes(kind as RuntimeKind));
+}
+
 /** Desktop programs that are opened (launched), not supervised. */
 export function isLaunchable(kind: string): boolean {
   return RUNTIME_GROUPS.some(
@@ -198,29 +203,50 @@ export function optionGroups(entries: CatalogEntry[], kind: RuntimeKind): Option
     .map(([line, list]) => ({ label: line ? `${kindLabel(kind)} ${line}` : "", entries: list }));
 }
 
-/**
- * Updates to offer: for each runtime that came from the catalog, an entry with the same kind and line that is
- * `latest`, supported and not installed. De-duplicated, newest first. Nothing is ever removed automatically.
- */
+/** Whether a newer version of `b`'s line is an update of `a`. The lines of a language are versions to choose between
+ *  (PHP 8.3 or 8.4); Caddy has one road, so its next minor version is its update. */
+export const sameLine = (a: CatalogEntry, b: CatalogEntry): boolean =>
+  a.kind === b.kind && (a.line === b.line || a.kind === "caddy");
+
+/** The update of an installed version: the newest of its line, when this machine can run it and it is not installed
+ *  yet. Only for runtimes that came from the catalog. */
+export function updateFor(r: Runtime, catalog: CatalogEntry[], runtimes: Runtime[]): CatalogEntry | undefined {
+  const cur = r.catalogId ? catalog.find((c) => c.id === r.catalogId) : undefined;
+  if (!cur) return undefined;
+  const next = sortNewestFirst(catalog.filter((c) => c.supported && c.latest && sameLine(c, cur)))[0];
+  return next && next.id !== cur.id && !isEntryInstalled(next, runtimes) ? next : undefined;
+}
+
+/** Every update to offer, de-duplicated, newest first. Nothing is ever removed automatically. */
 export function updatesAvailable(catalog: CatalogEntry[], runtimes: Runtime[]): CatalogEntry[] {
   const found = new Map<string, CatalogEntry>();
   for (const r of runtimes) {
-    if (!r.catalogId) continue;
-    const cur = catalog.find((c) => c.id === r.catalogId);
-    if (!cur) continue;
-    const next = catalog.find(
-      (c) => c.kind === cur.kind && c.line === cur.line && c.latest && c.supported && !isEntryInstalled(c, runtimes),
-    );
+    const next = updateFor(r, catalog, runtimes);
     if (next) found.set(next.id, next);
   }
   return sortNewestFirst([...found.values()]);
 }
 
-/** Before the user picks: the newest version that is not installed yet, else the newest. A valid choice is kept. */
+/**
+ * The version to start with: the newest one, as the program picks it for a new project (nginx's mainline only when
+ * there is nothing else). Where the newest is a stop on the way to the next long-term version (Node.js and Java),
+ * it is the newest LTS.
+ */
+export function recommendedEntry(entries: CatalogEntry[]): CatalogEntry | undefined {
+  const sorted = sortNewestFirst(entries);
+  const steady = sorted.filter((e) => e.channel !== "mainline");
+  const newest = steady[0] ?? sorted[0];
+  return newest?.channel === "" ? (steady.find((e) => e.channel === "lts") ?? newest) : newest;
+}
+
+/** Before the user picks: the version to start with or, once there is one, the newest that is not installed yet.
+ *  A valid choice is kept. */
 export function defaultSelection(entries: CatalogEntry[], runtimes: Runtime[], previous?: string): string {
   if (previous && entries.some((e) => e.id === previous)) return previous;
   const sorted = sortNewestFirst(entries);
-  return (sorted.find((e) => !isEntryInstalled(e, runtimes)) ?? sorted[0])?.id ?? "";
+  const free = sorted.filter((e) => !isEntryInstalled(e, runtimes));
+  const first = runtimes.some((r) => r.kind === entries[0]?.kind) ? free[0] : recommendedEntry(free);
+  return (first ?? sorted[0])?.id ?? "";
 }
 
 export type Availability = "check" | "unsupported" | "ok";
@@ -280,12 +306,12 @@ export const KIND_SUMMARY: Record<string, string> = {
   go: "The Go compiler and tools",
   java: "Eclipse Temurin JDK",
   python: "Python, with pip and virtual environments",
-  rust: "Rust and Cargo, installed with rustup. The GNU toolchain needs no administrator install; a crate that needs a C compiler needs MinGW",
-  viteplus: "The Vite+ command line, which can pick a project's Node version",
-  cloudflared: "Cloudflare's tunnel program: Share on the Sites page gives a public address to a site for a few hours",
+  rust: "Rust and Cargo, installed with rustup",
+  viteplus: "The Vite+ command line with its own Node and pnpm, about 270 MB",
+  cloudflared: "Cloudflare's tunnel program, for Share on the Sites page",
   bruno: "API client whose collections are plain files in your project",
   hoppscotch: "Light API client",
-  composer: "PHP's package manager. It runs with the PHP of the service that uses it, so install a PHP too",
+  composer: "PHP's package manager. It runs with the PHP of the service that uses it",
   caddy: "Web server with automatic local HTTPS",
   nginx: "Fast web server and reverse proxy",
   mariadb: "MySQL-compatible database server",
@@ -301,8 +327,10 @@ export const KIND_SUMMARY: Record<string, string> = {
   other: "Programs you registered by path",
 };
 
-/** A line of advice shown inside a kind's card, for what its summary cannot say. */
+/** A line of advice in the part of a row that folds out, for what its summary cannot say. */
 export const KIND_NOTE: Record<string, string> = {
+  rust: "The GNU toolchain needs no administrator install. A crate that needs a C compiler needs MinGW.",
+  composer: "Composer is a PHP program: install a PHP too.",
   bruno: "Collections are plain files in your project folder, so they go into Git.",
   hoppscotch: "Collections stay in the app or an account, not in your project. Needs WebView2 (built into Windows 11).",
   cloudflared:
@@ -310,6 +338,17 @@ export const KIND_NOTE: Record<string, string> = {
   viteplus:
     "Install sets Vite+ up in data\\vite-plus: it downloads its own Node and pnpm, about 270 MB, so the first install takes a few minutes. Your PATH and any Vite+ you already have are not touched. Used by services set to Node from: Vite+.",
 };
+
+/** Kinds the search of the Runtimes page finds: by name, by what they are, or by their group. */
+export function searchKinds(kinds: RuntimeKind[], query: string): RuntimeKind[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return kinds;
+  return kinds.filter((k) => {
+    const group = RUNTIME_GROUPS.find((g) => g.kinds.includes(k));
+    const text = `${kindLabel(k)} ${k} ${KIND_SUMMARY[k] ?? ""} ${group?.title ?? ""}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
 
 /** The Runtimes page filters: everything, what is installed, or one group. */
 export type RuntimeFilter = "all" | "installed" | RuntimeGroup["id"];

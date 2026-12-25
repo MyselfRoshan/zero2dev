@@ -69,7 +69,7 @@
           <Icon name="alert" />
           <div class="grow">
             <b>Left out of the file</b>
-            <ul class="plain">{#each result.warnings as w (w)}<li data-testid="export-warning">{w}</li>{/each}</ul>
+            <ul class="plain">{#each result.warnings as w, i (i)}<li data-testid="export-warning">{w}</li>{/each}</ul>
           </div>
         </div>
       {/if}

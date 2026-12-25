@@ -109,7 +109,7 @@
 <section class="section-card" aria-labelledby="mg-history" data-testid="migrate-history">
   <header>
     <h2 id="mg-history"><Icon name="history" size={16} /> History</h2>
-    <p>Everything you imported, newest first. Revert puts things back as they were.{#if history && backupTotal(history) > 0} Backups take <b data-testid="migrate-backups-total">{fmtSize(backupTotal(history))}</b>.{/if}</p>
+    <p>Everything you imported, newest first. Revert puts things back as they were.{#if history && backupTotal(history) > 0}{" "}Backups take <b data-testid="migrate-backups-total">{fmtSize(backupTotal(history))}</b>.{/if}</p>
   </header>
   <div class="body">
     {#if error}

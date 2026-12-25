@@ -81,7 +81,7 @@ describe("labels", () => {
       [site("s1", true)],
     );
     expect(servicesLine(st)).toBe("1 of 2 services running");
-    expect(sitesLine(st)).toBe("1 of 1 site on");
+    expect(sitesLine(st)).toBe("1 of 1 site started");
     const none = projectStatus({ serviceIds: [], siteIds: [] }, [], []);
     expect(servicesLine(none)).toBe("No services");
     expect(sitesLine(none)).toBe("No sites");

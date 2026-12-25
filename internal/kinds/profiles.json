@@ -1427,7 +1427,7 @@
     "label": "Caddy",
     "summary": "Serves your sites. Zero2Dev manages it.",
     "managed": true,
-    "note": "Serves your sites. Zero2Dev writes its configuration from the Sites page; ports and HTTPS are in Settings > Sites and proxy.",
+    "note": "Serves your sites. Zero2Dev writes its configuration from the Sites page; ports and HTTPS are there under Address settings.",
     "folder": {
       "use": "hidden"
     },
@@ -1469,7 +1469,7 @@
     "label": "nginx",
     "summary": "Serves your sites when nginx is the site server.",
     "managed": true,
-    "note": "Serves your sites when Settings > Sites and proxy > Site server is nginx. Zero2Dev writes its configuration.",
+    "note": "Serves your sites when it is chosen as the site server: Sites page, Address settings, Advanced. Zero2Dev writes its configuration.",
     "folder": {
       "use": "hidden"
     },

@@ -49,6 +49,7 @@ export const NEUTRALS = {
     shadow: "0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)",
     "shadow-sm": "0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02)",
     "log-bg": "#141414",
+    "log-err-bg": "#241b1a", // a line of error output
   },
   dark: {
     bg: "#000000",
@@ -67,6 +68,7 @@ export const NEUTRALS = {
     shadow: "0 6px 16px 0 rgba(0, 0, 0, 0.32), 0 3px 6px -4px rgba(0, 0, 0, 0.48), 0 9px 28px 8px rgba(0, 0, 0, 0.2)",
     "shadow-sm": "0 1px 2px 0 rgba(0, 0, 0, 0.24), 0 1px 6px -1px rgba(0, 0, 0, 0.16)",
     "log-bg": "#0a0a0a",
+    "log-err-bg": "#1b1211",
   },
 } as const;
 
@@ -99,9 +101,10 @@ export function palette(seed: string, scheme: Scheme): string[] {
   return p.map((c) => c.toLowerCase());
 }
 
-/** A colour from the palette for text on the page surface: step 6, or the next step that reads (AA). */
-export function readable(p: string[], surface: string): string {
-  for (let i = 5; i < p.length; i++) if (contrast(p[i], surface) >= 4.5) return p[i];
+/** A colour from the palette for text: step 6, or the next step that reads (AA) on every one of the
+ *  backgrounds it stands on. */
+export function readable(p: string[], ...on: string[]): string {
+  for (let i = 5; i < p.length; i++) if (on.every((bg) => contrast(p[i], bg) >= 4.5)) return p[i];
   return p[p.length - 1];
 }
 
@@ -164,7 +167,8 @@ export function buildTheme(accent: string, scheme: Scheme): Record<string, strin
   const a = add("primary", normalizeAccent(accent));
   const s = solid(a, scheme);
   vars["accent"] = a[5]; // colorPrimary: switches, progress, focus, selected borders
-  vars["accent-text"] = readable(a, surface); // links and accent text
+  // links and accent text: on a card, on the page itself, on a menu and on their own tint (a tag, the selected menu item)
+  vars["accent-text"] = readable(a, surface, n.bg, n.elevated, a[0]);
   vars["accent-solid"] = s.bg; // primary buttons
   vars["accent-hover"] = s.hover;
   vars["accent-active"] = s.active;
@@ -180,7 +184,7 @@ export function buildTheme(accent: string, scheme: Scheme): Record<string, strin
     ["error", SEEDS.error, "bad"],
   ] as const) {
     const p = add(name, seed);
-    vars[key] = readable(p, surface); // text (colorSuccessText, AA)
+    vars[key] = readable(p, surface, n.bg, n.elevated, p[0]); // text (colorSuccessText, AA)
     vars[`${key}-fill`] = p[5]; // dots, progress, icons
     vars[`${key}-soft`] = p[0]; // colorSuccessBg
     vars[`${key}-border`] = p[2]; // colorSuccessBorder
@@ -197,7 +201,7 @@ export function buildTheme(accent: string, scheme: Scheme): Record<string, strin
   const logE = palette(SEEDS.error, "dark");
   vars["log-text"] = "#d9d9d9";
   vars["log-dim"] = "#8c8c8c";
-  vars["log-err"] = readable(logE, n["log-bg"]);
+  vars["log-err"] = readable(logE, n["log-bg"], n["log-err-bg"]);
   vars["log-sys"] = readable(logA, n["log-bg"]);
   return vars;
 }

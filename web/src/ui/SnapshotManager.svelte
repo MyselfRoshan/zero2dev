@@ -98,10 +98,10 @@
             {#if scope === "project" && s.services.length}<div class="small muted svcs">{snapshotServiceNames(s).join(", ")}</div>{/if}
             {#if rts.length}
               <div class="chips" aria-label="Runtime versions">
-                {#each rts as r (r)}<span class="chip-code" data-testid="snapshot-runtime">{r}</span>{/each}
+                {#each rts as r, i (i)}<span class="chip-code" data-testid="snapshot-runtime">{r}</span>{/each}
               </div>
             {/if}
-            {#each s.warnings as w (w)}<div class="small warn-text">{w}</div>{/each}
+            {#each s.warnings as w, i (i)}<div class="small warn-text">{w}</div>{/each}
           </div>
           <div class="acts">
             <button class="btn sm" type="button" onclick={() => (restoring = s)} aria-label="Restore {s.name}"><Icon name="undo" size={14} /> Restore</button>

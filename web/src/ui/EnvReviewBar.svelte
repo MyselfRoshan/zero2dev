@@ -30,7 +30,7 @@
   <div class="head">
     <span class="dot" aria-hidden="true"></span>
     <button class="linkish grow toggle" type="button" aria-expanded={open} aria-controls="env-changes" onclick={() => (open = !open)}>
-      {count === 1 ? "1 change" : `${count} changes`} not applied yet · {open ? "Hide" : "Show"} what changes
+      {count === 1 ? "1 change" : `${count} changes`} not applied yet. {open ? "Hide" : "Show"} what changes
     </button>
     <button class="btn" type="button" onclick={ondiscard} disabled={saving}>Discard</button>
     <button class="btn primary" type="submit" form={formId} disabled={saving}>{saving ? "Applying..." : label}</button>

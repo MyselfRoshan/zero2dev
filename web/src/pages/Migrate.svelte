@@ -456,7 +456,7 @@
     <div class="dlg-body review" data-testid="migrate-review-dialog">
       <p data-testid="migrate-review-text">{reviewSentence}</p>
       {#if isDb}
-        <ul class="plainlist">{#each pickedDbs as d (d.name)}<li><code>{d.name}</code>{#if d.sizeBytes} <span class="muted small">{fmtSize(d.sizeBytes)}</span>{/if}</li>{/each}</ul>
+        <ul class="plainlist">{#each pickedDbs as d (d.name)}<li><code>{d.name}</code>{#if d.sizeBytes}{" "}<span class="muted small">{fmtSize(d.sizeBytes)}</span>{/if}</li>{/each}</ul>
       {:else}
         <ul class="plainlist">
           {#each plannedItems as it (it.label)}

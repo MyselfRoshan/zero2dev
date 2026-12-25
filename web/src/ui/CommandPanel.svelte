@@ -24,6 +24,8 @@
 
   const text = $derived(preview ? commandText(preview.program || "<program>", preview.args) : "");
   const notes = $derived(preview ? panelNotes(preview.warnings, serviceKindLabel) : []);
+  // The daemon can name a variable twice (GOPATH of a Go service): show it once.
+  const env = $derived([...new Set(preview?.env)]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -43,10 +45,10 @@
   <div class="body" aria-live="polite">
     {#if preview}
       <code class="cmd" data-testid="preview-command">{text}</code>
-      {#if preview.env.length}
+      {#if env.length}
         <div class="sub">
           <span class="k">Environment</span>
-          <ul class="envs">{#each preview.env as e (e)}<li class="mono">{e}</li>{/each}</ul>
+          <ul class="envs">{#each env as e (e)}<li class="mono">{e}</li>{/each}</ul>
         </div>
       {/if}
       {#if preview.files.length}<p class="small muted">Writes <span class="mono">{preview.files.join(", ")}</span> before each start.</p>{/if}
@@ -135,7 +137,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 11.5px;
+    font-size: 12px;
     display: grid;
     gap: 1px;
     word-break: break-all;
@@ -185,7 +187,7 @@
     color: var(--muted);
   }
   .always code {
-    font-size: 11.5px;
+    font-size: 12px;
     word-break: break-all;
   }
   .actions {

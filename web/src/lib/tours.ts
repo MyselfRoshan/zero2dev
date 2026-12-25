@@ -83,26 +83,15 @@ const startIt: TourStep = {
   waiting: "Waiting for a service to run",
 };
 
-function installStep(kind: string, label: string): TourStep[] {
-  return [
-    {
-      title: `Open ${label}`,
-      text: `Press Install… on ${label}. It opens with the newest version already picked.`,
-      route: "#/runtimes",
-      target: `[data-tour="rt-toggle-${kind}"]`,
-      done: (s) =>
-        s.has(`article[data-kind="${kind}"].open, [data-kind-dialog="${kind}"]`) ||
-        s.runtimes.some((r) => r.kind === kind),
-    },
-    {
-      title: "Install it",
-      text: "Press Install. Zero2Dev downloads it from the publisher, checks it against the published checksum and puts it in its bin folder.",
-      route: "#/runtimes",
-      target: `article[data-kind="${kind}"] [data-tour="rt-install"], [data-kind-dialog="${kind}"] [data-tour="rt-install"]`,
-      done: (s) => s.runtimes.some((r) => r.kind === kind),
-      waiting: `Waiting for ${label} to finish installing`,
-    },
-  ];
+function installStep(kind: string, label: string): TourStep {
+  return {
+    title: `Install ${label}`,
+    text: `Press Install on ${label}. Zero2Dev downloads it from the publisher, checks it against the published checksum and puts it in its bin folder.`,
+    route: "#/runtimes",
+    target: `article[data-kind="${kind}"] [data-tour="rt-install"]`,
+    done: (s) => s.runtimes.some((r) => r.kind === kind),
+    waiting: `Waiting for ${label} to finish installing`,
+  };
 }
 
 export const TOURS: Tour[] = [
@@ -114,10 +103,10 @@ export const TOURS: Tour[] = [
     icon: "download",
     steps: [
       openRuntimes,
-      ...installStep("node", "Node.js"),
+      installStep("node", "Node.js"),
       {
         title: "Done",
-        text: "Node.js is installed. Services of type Node.js use it from now on. Install more versions side by side the same way; Manage makes one the default.",
+        text: "Node.js is installed. Services of type Node.js use it from now on. Manage adds other versions beside it, and says which one is the default.",
         route: "#/runtimes",
         target: 'article[data-kind="node"]',
       },
@@ -195,7 +184,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Open it",
-        text: "The address is in the list. It works while the site server (Caddy by default) and your service run.",
+        text: "The address is in the list. Status says whether it can be opened; if not, it names what is in the way and has a Start button.",
         route: "#/sites",
         target: "tr[data-site] a",
       },
@@ -209,7 +198,7 @@ export const TOURS: Tour[] = [
     icon: "database",
     steps: [
       openRuntimes,
-      ...installStep("mariadb", "MariaDB"),
+      installStep("mariadb", "MariaDB"),
       { ...openServices, done: (s) => s.route.startsWith("#/services") },
       newService,
       {
@@ -236,7 +225,7 @@ export const TOURS: Tour[] = [
     icon: "external",
     steps: [
       openRuntimes,
-      ...installStep("vscode", "VS Code"),
+      installStep("vscode", "VS Code"),
       {
         title: "Open a service",
         text: "Go to Services and click a service's name.",
@@ -314,21 +303,27 @@ export const TOURS: Tour[] = [
     steps: [
       {
         title: "Dashboard",
-        text: "What runs right now, at a glance, with quick actions. Click any tile to go there.",
+        text: "Your start page: what runs, what needs you with the button that fixes it, and one Start and Stop for each project.",
         route: "#/dashboard",
         target: '[data-tour="overview"]',
+      },
+      {
+        title: "Search",
+        text: "Press Ctrl+K on any page and type what you want: the name of a service, a page, or something to do, such as stop shop.",
+        route: "#/dashboard",
+        target: '[data-testid="palette-button"]',
+      },
+      {
+        title: "Projects",
+        text: "Services and sites that belong together, started and stopped as one.",
+        route: "#/projects",
+        target: '[data-tour="nav-projects"]',
       },
       {
         title: "Services",
         text: "Your apps and databases. Start, stop and open each one; its page has the live output.",
         route: "#/services",
         target: '[data-tour="nav-services"]',
-      },
-      {
-        title: "Runtimes",
-        text: "The programs your services run on. Install versions side by side; one per type is the default.",
-        route: "#/runtimes",
-        target: '[data-tour="nav-runtimes"]',
       },
       {
         title: "Sites",
@@ -343,14 +338,20 @@ export const TOURS: Tour[] = [
         target: '[data-tour="nav-logs"]',
       },
       {
+        title: "Runtimes",
+        text: "The programs your services run on. Install versions side by side; one per type is the default.",
+        route: "#/runtimes",
+        target: '[data-tour="nav-runtimes"]',
+      },
+      {
         title: "Settings",
-        text: "The look of the dashboard, the download proxy, startup and where your data lives.",
+        text: "The download proxy, startup, where your data lives and the access token. The theme and the accent colour are behind the button at the right end of the top bar.",
         route: "#/settings",
         target: '[data-tour="nav-settings"]',
       },
       {
         title: "Help",
-        text: "These tutorials, and fixes for the usual problems. You can come back any time.",
+        text: "Type what you want to do, or what does not work, and read how. The tutorials are here too.",
         route: "#/help",
         target: '[data-tour="nav-help"]',
       },

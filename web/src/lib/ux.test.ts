@@ -6,8 +6,12 @@ import {
   deleteServiceMessage,
   dbToolsFor,
   editorsFor,
+  inFilter,
+  matchesService,
+  serviceAbout,
   serviceKindLabel,
   serviceRuntime,
+  serviceUrl,
   setupSteps,
   siteTargetOf,
   siteTypeFor,
@@ -159,44 +163,6 @@ describe("databases", () => {
   });
 });
 
-describe("runtime view preference", () => {
-  it("handles a throwing localStorage getter", async () => {
-    const { getRuntimeView, setRuntimeView } = await import("./ux");
-    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-    Object.defineProperty(globalThis, "localStorage", {
-      configurable: true,
-      get() {
-        throw new Error("blocked");
-      },
-    });
-    try {
-      expect(getRuntimeView()).toBe("list");
-      expect(() => setRuntimeView("grid")).not.toThrow();
-    } finally {
-      if (original) Object.defineProperty(globalThis, "localStorage", original);
-      else Reflect.deleteProperty(globalThis, "localStorage");
-    }
-  });
-  it("remembers list or grid, defaulting to list", async () => {
-    const { getRuntimeView, setRuntimeView } = await import("./ux");
-    const mem = new Map<string, string>();
-    const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
-    expect(getRuntimeView(st)).toBe("list");
-    setRuntimeView("grid", st);
-    expect(getRuntimeView(st)).toBe("grid");
-    const broken = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
-    };
-    expect(getRuntimeView(broken)).toBe("list");
-    expect(() => setRuntimeView("grid", broken)).not.toThrow();
-  });
-});
-
 describe("stopAllMessage", () => {
   it("says so when nothing ran", () => {
     expect(stopAllMessage({ stopped: [], failed: [] })).toEqual({ kind: "info", text: "No services were running." });
@@ -240,11 +206,39 @@ describe("startAllMessage", () => {
 
 describe("sitesBulkMessage", () => {
   it("says so when nothing changed", () => {
-    expect(sitesBulkMessage({ changed: 0 }, true)).toEqual({ kind: "info", text: "All sites are already enabled." });
-    expect(sitesBulkMessage({ changed: 0 }, false).text).toBe("All sites are already disabled.");
+    expect(sitesBulkMessage({ changed: 0 }, true)).toEqual({ kind: "info", text: "All sites are already started." });
+    expect(sitesBulkMessage({ changed: 0 }, false).text).toBe("All sites are already stopped.");
   });
   it("counts the sites that changed", () => {
-    expect(sitesBulkMessage({ changed: 1 }, true)).toEqual({ kind: "success", text: "Enabled 1 site." });
-    expect(sitesBulkMessage({ changed: 4 }, false)).toEqual({ kind: "success", text: "Disabled 4 sites." });
+    expect(sitesBulkMessage({ changed: 1 }, true)).toEqual({ kind: "success", text: "Started 1 site." });
+    expect(sitesBulkMessage({ changed: 4 }, false)).toEqual({ kind: "success", text: "Stopped 4 sites." });
+  });
+});
+
+describe("the Services list", () => {
+  it("says what a service is in one line", () => {
+    expect(serviceAbout(svc({ kind: "php", cwd: "C:\\work\\shop" }), true)).toBe("PHP in C:\\work\\shop");
+    // a database has no folder of yours: what it is instead
+    expect(serviceAbout(svc({ kind: "redis", cwd: "" }), false)).toBe("In-memory store for caches and queues");
+  });
+  it("filters by state; one on its way up counts as running", () => {
+    const states = (f: Parameters<typeof inFilter>[1]) =>
+      (["stopped", "starting", "running", "stopping", "failed"] as const).filter((state) => inFilter({ state }, f));
+    expect(states("running")).toEqual(["starting", "running"]);
+    expect(states("stopped")).toEqual(["stopped", "stopping"]);
+    expect(states("failed")).toEqual(["failed"]);
+    expect(states("all")).toHaveLength(5);
+  });
+  it("finds by name, type, port or folder", () => {
+    const s = svc({ name: "Shop API", kind: "php", port: 8000, cwd: "C:\\work\\shop" });
+    for (const q of ["shop", "php", "800", "work\\shop", "  "]) expect(matchesService(s, q), q).toBe(true);
+    expect(matchesService(s, "blog")).toBe(false);
+    // no port is not port 0
+    expect(matchesService(svc({ name: "Worker", port: 0, cwd: "" }), "0")).toBe(false);
+  });
+  it("has a browser address for apps with a port only", () => {
+    expect(serviceUrl(svc({ port: 3000 }))).toBe("http://127.0.0.1:3000");
+    expect(serviceUrl(svc({ port: 0 }))).toBeNull();
+    expect(serviceUrl(svc({ kind: "postgres", port: 5432 }))).toBeNull();
   });
 });

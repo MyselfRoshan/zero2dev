@@ -97,7 +97,7 @@
 
 {#if picked.length > 0 && !started}
   <div class="bar" role="region" aria-label="Several at once" data-testid="migrate-batch-bar">
-    <span class="grow"><b>{picked.length}</b> selected · {fmtSize(draft.reduce((n, e) => n + e.bytes, 0))}</span>
+    <span class="grow"><b>{picked.length}</b> selected, {fmtSize(draft.reduce((n, e) => n + e.bytes, 0))}</span>
     <button class="btn ghost" type="button" onclick={onclear}>Clear</button>
     <button class="btn" class:primary type="button" onclick={() => (open = true)} disabled={!draft.length || running} data-testid="migrate-batch-review">Review {picked.length}…</button>
   </div>
@@ -129,8 +129,7 @@
               {:else}<Icon name="clock" size={16} />{/if}
             </span>
             <span class="grow">
-              <b>{e.label}</b> <span class="muted small">{e.mode === "move" ? "move" : "copy"} · {fmtSize(e.bytes)}</span>
-              {#if e.state === "running"}<span class="muted small"> · {Math.round(e.percent)}%</span>{/if}
+              <b>{e.label}</b> <span class="muted small">{e.mode === "move" ? "move" : "copy"}, {fmtSize(e.bytes)}{#if e.state === "running"}, {Math.round(e.percent)}% done{/if}</span>
               {#if e.state === "failed"}<span class="err small">{e.error}</span>{/if}
             </span>
             <span class="sr-only">{e.state}</span>
