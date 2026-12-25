@@ -27,11 +27,15 @@ type Manager struct {
 	st       *store.Store
 	em       Emitter
 	OnChange func() // called after the runtime list changed (may be nil)
+	// Ours says why Zero2Dev itself still runs something of a runtime (a service, a shared site), "" when it
+	// does not; such programs are never offered to be ended. May be nil.
+	Ours  func(rt model.Runtime, procs []Process) string
+	procs processes
 }
 
 // New creates a Manager.
 func New(home string, st *store.Store, em Emitter) *Manager {
-	m := &Manager{home: home, Bin: filepath.Join(home, "bin"), st: st, em: em}
+	m := &Manager{home: home, Bin: filepath.Join(home, "bin"), st: st, em: em, procs: systemProcesses()}
 	m.ensureDefaults()
 	return m
 }
@@ -305,8 +309,9 @@ func (m *Manager) changed() {
 	}
 }
 
-// Delete removes a runtime; installed ones also lose their folder.
-func (m *Manager) Delete(id string) error {
+// Delete removes a runtime; installed ones also lose their folder. While a program runs from that folder
+// nothing is removed (in_use), unless stopOthers says to end it first.
+func (m *Manager) Delete(id string, stopOthers bool) error {
 	d := m.st.Snapshot()
 	var rt *model.Runtime
 	for i := range d.Runtimes {
@@ -324,13 +329,8 @@ func (m *Manager) Delete(id string) error {
 	}
 	if rt.Source == "installed" {
 		if dir := m.installDir(rt.Binary); dir != "" {
-			// The data link first: removing the folder must never reach the
-			// settings and extensions it points at.
-			if err := m.removeEditorLink(*rt); err != nil {
-				return apperr.Internal("cannot remove the data link of %s: %v", rt.Name, err)
-			}
-			if err := os.RemoveAll(dir); err != nil {
-				return apperr.Internal("cannot remove %s: %v", dir, err)
+			if err := m.removeFolder(*rt, dir, stopOthers); err != nil {
+				return err
 			}
 		}
 	}

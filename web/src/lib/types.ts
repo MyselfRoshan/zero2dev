@@ -382,6 +382,8 @@ export interface HostsStatus {
   /** What the block should hold (the enabled sites that are not *.localhost) and what it holds. */
   wanted: string[];
   entries: string[];
+  /** The wanted domains that the user's own lines, outside the block, already point at this PC. */
+  own: string[];
   /** The hosts file as it was before the first change ("" when none). */
   backup: string;
   problem?: string;
@@ -500,6 +502,7 @@ export type ErrorCode =
   | "not_found"
   | "conflict"
   | "unverified"
+  | "in_use"
   | "internal"
   | "not_supported"
   // client-side only

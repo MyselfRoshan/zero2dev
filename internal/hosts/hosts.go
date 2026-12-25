@@ -114,6 +114,31 @@ func Render(content []byte, domains []string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// Own are those of the domains that a line of the user, outside the block, already points at this PC
+// (`127.0.0.1 shop.test www.shop.test`): they open in a browser without a line of Zero2Dev.
+func Own(content []byte, domains []string) []string {
+	base, err := Strip(content)
+	if err != nil {
+		base = content // damaged: Windows still reads every line of it
+	}
+	mine := map[string]bool{}
+	for _, line := range strings.Split(string(base), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "127.0.0.1" {
+			for _, name := range f[1:] {
+				mine[strings.ToLower(name)] = true
+			}
+		}
+	}
+	out := []string{}
+	for _, d := range domains {
+		if mine[d] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // Entries are the domains in the Zero2Dev block of content (none when there is no block or it is damaged).
 func Entries(content []byte) []string {
 	var out []string

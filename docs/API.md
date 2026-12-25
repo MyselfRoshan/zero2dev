@@ -50,7 +50,7 @@ Non-2xx responses always use this body (JSON):
 ```
 
 Codes: `bad_request` 400, `unauthorized` 401, `forbidden_host` 403, `forbidden_origin` 403, `not_found` 404,
-`conflict` 409 (e.g. port already in use, wrong state), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
+`conflict` 409 (e.g. port already in use, wrong state), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
 All success bodies are JSON, `Content-Type: application/json`. `204` for deletes and actions with no body.
 
 ## Data types
@@ -209,7 +209,7 @@ shop.localhost {                    # https:true  -> Caddy internal CA
 | GET | `/api/runtimes/detect` | none | `[{ kind, version, binary }]` found on PATH by running `<tool> --version` (node, php, go, java, caddy, nginx) |
 | POST | `/api/runtimes/register` | `{ kind, binary, version? }` | `201 Runtime` (verifies the file exists; reads version via `--version` if omitted) |
 | POST | `/api/runtimes/install` | `{ catalogId }` | `202 Job` |
-| DELETE | `/api/runtimes/{id}` | none | `204` (`409` if a service references it) |
+| DELETE | `/api/runtimes/{id}[?stopProcesses=1]` | none | `204` (`409` if a service references it or a program runs from its folder, see below) |
 | GET | `/api/catalog` | none | `CatalogEntry[]` |
 | GET | `/api/sites` | none | `Site[]` |
 | POST | `/api/sites` | SiteInput (Site minus id, url) | `201 Site` |
@@ -386,8 +386,16 @@ Makes that runtime the default of its kind (the previous default loses the flag)
 ### `DELETE /api/runtimes/{id}`
 Unchanged, but when the default is deleted another runtime of that kind becomes the default. Still `409` while a service uses it (message names the service).
 
+0.0.7: for a runtime Zero2Dev installed, it first looks for programs running from the runtime's folder, also when the folder is reached through a link. Nothing is deleted when it refuses.
+
+- A running service of Zero2Dev, or a shared site (cloudflared): `409 conflict`, naming what to stop. This also covers a service that uses the runtime because it is the default.
+- Any other program: `409 in_use`, naming the program and its process number.
+- `?stopProcesses=1` stops the programs found in that folder (each path is checked again just before), then removes. The client never sends a process number. A program that cannot be stopped (administrator, Windows service) gives an error and nothing is deleted.
+
+The folder is renamed aside before it is deleted, so a locked file leaves the runtime whole. What could not be deleted afterwards goes at the next start.
+
 ### Removed from the earlier draft
-`replace`, `single`, `replacedRuntimeId`, error codes `single_install` and `in_use`: none of them exist.
+`replace`, `single`, `replacedRuntimeId`, error code `single_install`: none of them exist.
 
 ## Amendment: native folder dialog (0.0.2)
 
@@ -897,7 +905,6 @@ The environment of the child process, **later entries win**:
 
 1. The daemon's own environment, with the runtime's folder put first on `PATH` (as before).
 2. `JAVA_HOME` (Java) or `GOROOT` (Go), when the service runs on a runtime Zero2Dev installed or registered: the folder two levels above the binary (`<home>\bin\java.exe` gives `<home>`). Other kinds get nothing.
-   **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
    **Go tools (0.0.5):** a `go` service with `isolate` on (the default) gets `GOPATH=<home>\go\path` and `<home>\go\path\bin` first on `PATH`, before the runtime's folder, so what `go install` puts there (`air`, `dlv`, `gopls`) is found. With `isolate` off GOPATH is left alone and Go's default bin folder (the first entry of the daemon's `GOPATH`, else `%USERPROFILE%\go\bin`) is put on `PATH` instead. A `custom` service gets each of the two folders that exists. The command preview and Open terminal show the same.
 3. The kind's own variables from its settings (`NODE_ENV`, `npm_config_cache` ...).
 4. The database variables of `databaseId`.
@@ -1922,20 +1929,20 @@ Zero2Dev can keep the domains of its sites that do not end in `.localhost` in th
 ```json
 { "supported": true, "enabled": true, "writable": true,
   "path": "C:\\Windows\\System32\\drivers\\etc\\hosts",
-  "wanted": ["api.shop.test", "shop.test"], "entries": ["api.shop.test", "shop.test"],
+  "wanted": ["api.shop.test", "shop.test"], "entries": ["api.shop.test", "shop.test"], "own": [],
   "backup": "D:\\zero2dev\\data\\config\\hosts.backup", "problem": "" }
 ```
 
-- `wanted`: the domains the block should hold now: the **enabled** sites whose domain does not end in `.localhost`, lower case, sorted, well-formed host names only. `entries`: the domains in the block now. `writable`: Zero2Dev may change the file now (true only after `enable`). `backup`: the file as it was before Zero2Dev's first change (`<data>\config\hosts.backup`, made once), or "". `problem`: why the last sync could not write ("" when it could).
+- `wanted`: the domains the block should hold now: the **enabled** sites whose domain does not end in `.localhost`, lower case, sorted, well-formed host names only. `entries`: the domains in the block now. `own`: the wanted domains that a line of the user, outside the block, already points at `127.0.0.1` (they open without Zero2Dev's line; the pages do not ask to turn it on for them). `writable`: Zero2Dev may change the file now (true only after `enable`). `backup`: the file as it was before Zero2Dev's first change (`<data>\config\hosts.backup`, made once), or "". `problem`: why the last sync could not write ("" when it could).
 - **The block** is between the lines `# >>> Zero2Dev (managed block, do not edit between the markers) >>>` and `# <<< Zero2Dev <<<`, one `127.0.0.1 <domain>` line each. It goes at the end of the file; the line endings (CRLF or LF) and a byte order mark of the file are kept; nothing outside the block is read as anything but "kept". A start line without an end line is **never** touched: nothing is changed and the `problem` says so.
 - **Sync** (`hosts.Manager.Sync`) runs at the daemon start and after every site config change (`sites.Manager.Regenerate`, so on every site and settings change). It writes only when the content would change. A failure never fails the site change; it is shown in `problem`.
 - **How the permission works.** `enable` runs `icacls.exe "<hosts>" /grant *<SID>:(M)` elevated through `ShellExecuteEx` with the verb `runas`; `<SID>` is the security id of the current user (from the process token). It adds one entry to the access list of that one file; the folder and Zero2Dev's own rights are not changed. `disable` runs `icacls.exe "<hosts>" /remove:g *<SID>`. The file is written in place (the folder cannot be written without administrator rights, so no temporary file and rename); the old content is put back when a write fails.
-- Event `hosts.changed` (no data) after `enable` and `disable`.
+- Event `hosts.changed` (no data) after `enable` and `disable`, and after a sync that changed the block or could not write it. A site change publishes `sites.changed` **before** the file is written, so a page that shows the lines waits for `hosts.changed`.
 - **Not verified here:** the administrator prompt, the access-list change on the real file and a browser opening `http://shop.test` need a real desktop. Checked on this PC: the file path, reading it, the user's SID and that it is not writable without the grant.
 
 ### Share a site (Cloudflare quick tunnels)
 
-A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick tunnel*: no account, a new `https://<words>.trycloudflare.com` address each time). A tunnel is **not stored**: it lives in the daemon and ends after its hours, on `DELETE`, when its site is switched off or deleted, and when the daemon stops (the program runs hidden in a Windows job object that is closed with the daemon, so it ends even when the daemon is killed).
+A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick tunnel*: no account, a new `https://<words>.trycloudflare.com` address each time). A tunnel is **not stored**: it lives in the daemon and ends after its hours, on `DELETE`, when its site is switched off (**Stop** in the dashboard) or deleted, and when the daemon stops (the program runs hidden in a Windows job object that is closed with the daemon, so it ends even when the daemon is killed).
 
 | Method | Path | Body | Answer |
 | --- | --- | --- | --- |
@@ -1950,7 +1957,7 @@ A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick
 
 - `state`: `starting` (cloudflared runs, no address yet; `url` is ""), `running` (the address is known) or `failed` (`error` says why: cloudflared ended by itself, with its last lines, or gave no address within 60 seconds). A failed tunnel stays listed until `DELETE` or a new `POST`. Every change publishes `tunnel.changed` (no data).
 - `ready` and `problem`: cloudflared prints the address a moment before the name can be looked up (its banner says *it may take some time to be reachable*), and a browser that asks too early gets *Server Not Found*. So the daemon looks the name up itself, with the system resolver the browser uses, 3 seconds apart: `ready` is `false` until the look-up works and `true` from then on. After 15 failed tries (about 45 seconds) `problem` carries the resolver's own message (for example `lookup x.trycloudflare.com: no such host`) and the tries slow down to every 10 seconds; `problem` goes away when the look-up works. A client should offer the address only when `ready` is `true`. The check is the name only: no request goes through the tunnel to the site. What it saw is also written to `<data>\logs\cloudflared.log` (lines that start with `zero2dev:`).
-- Errors: `400` hours outside 1-8; `404` unknown site; `409` the site is off (*Switch the site on first*), no `cloudflared` runtime is installed (*Install cloudflared on the Runtimes page first*), the site server is not running, or cloudflared could not be started; `501` when the build has no manager.
+- Errors: `400` hours outside 1-8; `404` unknown site; `409` the site is off (*Start the site first*), no `cloudflared` runtime is installed (*Install cloudflared on the Runtimes page first*), the site server is not running, or cloudflared could not be started; `501` when the build has no manager.
 - **Command line.** http site: `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<proxyHttpPort> --http-host-header <domain>`. https site: `... --url https://127.0.0.1:<proxyHttpsPort> --no-tls-verify --origin-server-name <domain> --http-host-header <domain>`. The site server picks the site by the Host header, and cloudflared would otherwise pass on the public `*.trycloudflare.com` name (nginx and Caddy then answer their default server, a 404), so the domain is the Host header for http and https alike; an https site also gets it as the certificate name (the site server's local certificate is made for this PC, so it is not verified). It runs in `<data>\cloudflared` with no window; its output goes to `<data>\logs\cloudflared.log`.
 - **The address** is the first `https://<label>.trycloudflare.com` in cloudflared's output (it prints `Your quick Tunnel has been created! Visit it at ...` and the address in a box). Hours are limited to 8: sharing is for a demo, not for hosting.
 - **The runtime.** `cloudflared` is a runtime kind of category `tool`: the release asset `cloudflared-windows-amd64.exe` (about 55 MB; tag `2026.12.0` style; SHA-256 from the asset's `digest`) is **copied** in as `<bin>\cloudflared-<version>-windows-amd64\cloudflared.exe`: a plain single-file type of the installer (`plainExeKinds`), not run like `rustup-init.exe`.

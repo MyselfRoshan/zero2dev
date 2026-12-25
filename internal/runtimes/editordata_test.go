@@ -126,7 +126,7 @@ func TestDeleteEditorKeepsItsData(t *testing.T) {
 	if err := e.m.Add(e.rt); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Delete(e.rt.ID); err != nil {
+	if err := e.m.Delete(e.rt.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Dir(e.rt.Binary)); !os.IsNotExist(err) {

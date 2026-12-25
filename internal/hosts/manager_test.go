@@ -134,6 +134,47 @@ func TestSyncFollowsTheSitesAndWritesOnlyWhenSomethingChanged(t *testing.T) {
 	}
 }
 
+// The pages show which domains have their line. A site change announces itself before the file is written, so
+// they have to hear about the lines too, or a new site looks as if its line were missing.
+func TestSyncTellsThePagesWhenTheLinesChangedOrCouldNot(t *testing.T) {
+	m, sys, st, rec := setup(t)
+	if _, err := m.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	rec.events = nil
+	if _ = m.Sync(); len(rec.events) != 0 {
+		t.Fatalf("nothing changed: %v", rec.events)
+	}
+	add := func(id, domain string) {
+		_ = st.Update(func(d *store.Data) error {
+			d.Sites = append(d.Sites, model.Site{ID: id, Domain: domain, Enabled: true})
+			return nil
+		})
+	}
+	add("s4", "api.shop.test")
+	if err := m.Sync(); err != nil || strings.Join(rec.events, ",") != "hosts.changed" {
+		t.Fatalf("a new line: %v %v", rec.events, err)
+	}
+	// the line could not be written: the pages have to show that as well
+	rec.events = nil
+	sys.writeErr = errors.New("disk full")
+	add("s5", "docs.shop.test")
+	if err := m.Sync(); err == nil || strings.Join(rec.events, ",") != "hosts.changed" {
+		t.Fatalf("a failed write: %v %v", rec.events, err)
+	}
+}
+
+func TestStatusNamesTheDomainsTheUserCoversThemselves(t *testing.T) {
+	m, sys, _, _ := setup(t)
+	if s := m.Status(); s.Own == nil || len(s.Own) != 0 {
+		t.Fatalf("%+v", s)
+	}
+	sys.content = []byte(origHosts + "127.0.0.1 shop.test\r\n")
+	if s := m.Status(); strings.Join(s.Own, ",") != "shop.test" || len(s.Entries) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
 func TestSyncDoesNothingWhileTheFeatureIsOff(t *testing.T) {
 	m, sys, _, _ := setup(t)
 	if err := m.Sync(); err != nil || sys.writes != 0 || string(sys.content) != origHosts {

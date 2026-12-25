@@ -66,6 +66,8 @@ type Status struct {
 	// Wanted are the domains the block should hold now; Entries are the ones in the file.
 	Wanted  []string `json:"wanted"`
 	Entries []string `json:"entries"`
+	// Own are the wanted domains that a line of the user, outside the block, already points at this PC.
+	Own []string `json:"own"`
 	// Backup is the copy of the file from before the first change ("" when there is none).
 	Backup  string `json:"backup"`
 	Problem string `json:"problem,omitempty"`
@@ -74,13 +76,14 @@ type Status struct {
 // Status reads the file and the settings.
 func (m *Manager) Status() Status {
 	d := m.st.Snapshot()
-	s := Status{Supported: m.sys.Supported(), Enabled: d.Settings.HostsEnabled, Path: m.sys.Path(), Wanted: Domains(d.Sites), Entries: []string{}}
+	s := Status{Supported: m.sys.Supported(), Enabled: d.Settings.HostsEnabled, Path: m.sys.Path(), Wanted: Domains(d.Sites), Entries: []string{}, Own: []string{}}
 	if s.Supported {
 		s.Writable = m.sys.CanWrite()
 		if b, err := m.sys.Read(); err == nil {
 			if e := Entries(b); e != nil {
 				s.Entries = e
 			}
+			s.Own = Own(b, s.Wanted)
 		}
 	}
 	if _, err := os.Stat(m.BackupPath()); err == nil {
@@ -103,57 +106,64 @@ func (m *Manager) setProblem(msg string) {
 
 // Sync writes the block for the enabled sites when the user turned the feature on. It writes nothing when
 // the file already says the same. A failure is remembered for Status and returned; callers that only react
-// to a site change ignore it (the sites work either way).
+// to a site change ignore it (the sites work either way). The pages hear about both: sites.changed comes
+// before the file is written, so on that event alone they would still read the old lines.
 func (m *Manager) Sync() error {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
-	return m.sync()
+	wrote, err := m.sync()
+	if wrote || err != nil {
+		m.changed()
+	}
+	return err
 }
 
-func (m *Manager) sync() error {
+// sync reports whether it changed the file.
+func (m *Manager) sync() (bool, error) {
 	d := m.st.Snapshot()
 	if !d.Settings.HostsEnabled || !m.sys.Supported() {
 		m.setProblem("")
-		return nil
+		return false, nil
 	}
 	if !m.sys.CanWrite() {
 		msg := "Zero2Dev may not change the hosts file now (the access it was given is gone): turn the setting off and on again"
 		m.setProblem(msg)
-		return fmt.Errorf("%s", msg)
+		return false, fmt.Errorf("%s", msg)
 	}
-	err := m.write(Domains(d.Sites))
+	wrote, err := m.write(Domains(d.Sites))
 	if err != nil {
 		m.setProblem(err.Error())
-		return err
+		return false, err
 	}
 	m.setProblem("")
-	return nil
+	return wrote, nil
 }
 
-// write puts the block for domains into the file (no domains: takes the block out).
-func (m *Manager) write(domains []string) error {
+// write puts the block for domains into the file (no domains: takes the block out). It reports whether the
+// file had to change.
+func (m *Manager) write(domains []string) (bool, error) {
 	cur, err := m.sys.Read()
 	if err != nil {
-		return fmt.Errorf("reading the hosts file: %v", err)
+		return false, fmt.Errorf("reading the hosts file: %v", err)
 	}
 	next, err := Render(cur, domains)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if bytes.Equal(next, cur) {
-		return nil
+		return false, nil
 	}
 	if !m.sys.CanWrite() {
-		return fmt.Errorf("Zero2Dev no longer has write access to the hosts file; restore access before trying again")
+		return false, fmt.Errorf("Zero2Dev no longer has write access to the hosts file; restore access before trying again")
 	}
 	if err := m.keepBackup(cur); err != nil {
-		return fmt.Errorf("could not keep a copy of the hosts file first: %v", err)
+		return false, fmt.Errorf("could not keep a copy of the hosts file first: %v", err)
 	}
 	if err := m.sys.Write(next); err != nil {
 		_ = m.sys.Write(cur) // never leave a half-written file
-		return fmt.Errorf("writing the hosts file: %v", err)
+		return false, fmt.Errorf("writing the hosts file: %v", err)
 	}
-	return nil
+	return true, nil
 }
 
 // keepBackup saves the file as it is, once: the copy stays the file from before Zero2Dev's first change.
@@ -183,7 +193,7 @@ func (m *Manager) Enable() (Status, error) {
 	if err := m.st.Update(func(d *store.Data) error { d.Settings.HostsEnabled = true; return nil }); err != nil {
 		return m.Status(), err
 	}
-	if err := m.sync(); err != nil {
+	if _, err := m.sync(); err != nil {
 		return m.Status(), apperr.Conflict("%v", err)
 	}
 	m.changed()
@@ -199,7 +209,7 @@ func (m *Manager) Disable() (Status, error) {
 		return m.Status(), nil
 	}
 	writable := m.sys.CanWrite()
-	if err := m.write(nil); err != nil {
+	if _, err := m.write(nil); err != nil {
 		return m.Status(), apperr.Conflict("could not remove the Zero2Dev hosts block: %v", err)
 	}
 	if err := m.st.Update(func(d *store.Data) error { d.Settings.HostsEnabled = false; return nil }); err != nil {

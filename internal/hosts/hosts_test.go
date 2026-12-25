@@ -96,6 +96,19 @@ func TestADamagedBlockChangesNothing(t *testing.T) {
 	}
 }
 
+func TestOwnFindsTheLinesTheUserKeepsThemselves(t *testing.T) {
+	in := "127.0.0.1 localhost\r\n127.0.0.1\tshop.test www.shop.test # from another tool\r\n127.0.0.1 Blog.TEST\r\n" +
+		"10.0.0.5 nas.test\r\n# 127.0.0.1 off.test\r\n::1 six.test\r\n" +
+		StartMarker + "\r\n127.0.0.1 ours.test\r\n" + EndMarker + "\r\n"
+	want := []string{"blog.test", "nas.test", "off.test", "ours.test", "shop.test", "six.test", "www.shop.test"}
+	if got := strings.Join(Own([]byte(in), want), ","); got != "blog.test,shop.test,www.shop.test" {
+		t.Fatalf("only the user's active 127.0.0.1 lines: %s", got)
+	}
+	if got := Own(nil, want); got == nil || len(got) != 0 {
+		t.Fatalf("an empty list, not null: %v", got)
+	}
+}
+
 func TestOnlyWellFormedHostNamesAreWritten(t *testing.T) {
 	out, _ := Render(nil, []string{"ok.test", "bad name.test", "x.test\n10.0.0.1 evil", "UPPER.test", "nodots"})
 	s := string(out)

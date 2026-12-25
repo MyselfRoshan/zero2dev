@@ -118,6 +118,9 @@ func New(d Deps) *Server {
 	if d.Tunnels != nil {
 		d.Tunnels.SiteServerRunning = s.siteServerRunning
 	}
+	if d.Runtimes != nil {
+		d.Runtimes.Ours = s.runtimeUse
+	}
 	s.routes()
 	return s
 }

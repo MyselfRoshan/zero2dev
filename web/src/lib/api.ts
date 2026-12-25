@@ -261,7 +261,9 @@ export const api = {
     request<void>("POST", `/api/runtimes/${enc(id)}/launch`, b),
   phpExtensions: (id: string) => request<PHPExtensions>("GET", `/api/runtimes/${enc(id)}/php-extensions`),
   installXdebug: (id: string) => request<Job>("POST", `/api/runtimes/${enc(id)}/xdebug`),
-  deleteRuntime: (id: string) => request<void>("DELETE", `/api/runtimes/${enc(id)}`),
+  /** While a program runs from its folder the answer is `in_use`; stopProcesses ends it first. */
+  deleteRuntime: (id: string, stopProcesses = false) =>
+    request<void>("DELETE", `/api/runtimes/${enc(id)}${stopProcesses ? "?stopProcesses=1" : ""}`),
   catalog: () => request<CatalogEntry[]>("GET", "/api/catalog"),
   getJob: (id: string) => request<Job>("GET", `/api/jobs/${enc(id)}`),
 

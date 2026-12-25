@@ -118,6 +118,7 @@ func run() error {
 	sup := supervisor.New(cfg.Home, st, hub)
 	rt := runtimes.New(cfg.Home, st, hub)
 	rt.Bin = cfg.BinDir
+	rt.CleanRemoved() // folders a removal could not delete completely
 	// VS Code and VSCodium in bin get (or, after the folder moved, fix) their
 	// "data" link, so a double-click on Code.exe uses Zero2Dev's settings.
 	for _, err := range rt.RepairEditorData() {
