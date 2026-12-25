@@ -10,6 +10,7 @@
   import Toasts from "./ui/Toasts.svelte";
   import SnapshotOffer from "./ui/SnapshotOffer.svelte";
   import FirstRun from "./pages/FirstRun.svelte";
+  import Logo from "./ui/Logo.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
   import Services from "./pages/Services.svelte";
   import ServiceDetail from "./pages/ServiceDetail.svelte";
@@ -105,8 +106,7 @@
   <div class="shell">
     <aside class="side">
       <a class="brand" href="#/dashboard" aria-label="Zero2Dev home">
-        <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--text)" /><path d="M9 10h9l-9 12h14" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="square" /></svg>
-        <span class="word">zero<b>2</b>dev</span>
+        <Logo />
       </a>
       <nav aria-label="Main">
         {#each NAV as g (g.id)}
@@ -246,16 +246,6 @@
     padding: 4px 16px;
     color: var(--text);
     text-decoration: none;
-  }
-  .word {
-    font-family: var(--mono);
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .word b {
-    color: var(--accent-text);
-    font-weight: 600;
   }
   /* Daily pages on top, set-up in the middle, the program itself at the bottom. */
   nav {
@@ -493,7 +483,7 @@
       --sidebar: 64px;
     }
     .nav span:not(.count),
-    .brand .word,
+    .brand :global(.wordmark),
     .conn > div {
       display: none;
     }

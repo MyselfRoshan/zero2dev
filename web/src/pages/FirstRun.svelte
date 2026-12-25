@@ -1,12 +1,13 @@
 <script lang="ts">
   import { submitToken } from "../lib/store.svelte";
   import Icon from "../ui/Icon.svelte";
+  import Logo from "../ui/Logo.svelte";
   let token = $state("");
 </script>
 
 <div class="wrap">
   <div class="card panel">
-    <div class="word"><span>zero<b>2</b>dev</span></div>
+    <div><Logo size={32} /></div>
     <h1>Open Zero2Dev from the daemon's link</h1>
     <p>
       This page needs an access token, and none is saved in this browser yet. When the daemon starts it prints a link that contains the token and
@@ -51,14 +52,6 @@
     display: grid;
     gap: 14px;
     box-shadow: var(--shadow);
-  }
-  .word {
-    font-family: var(--mono);
-    font-weight: 600;
-    font-size: 16px;
-  }
-  .word b {
-    color: var(--accent-text);
   }
   ol {
     margin: 0;

@@ -152,6 +152,41 @@ export function solid(p: string[], scheme: Scheme): Solid {
   return { bg: p[i], hover: at(i + step), active: at(i + 2 * step), ink: best[1] };
 }
 
+// ---- the logo ----
+/** The colours of the brand sheet, which the default accent keeps exactly. */
+export const BRAND = { from: "#3678f6", to: "#35d5d0" } as const;
+
+/** #rrggbb with its hue turned by `degrees`, its saturation scaled, and its lightness kept where a
+ *  shape shows on a light and on a dark page. */
+function turnHue(hex: string, degrees: (hue: number) => number, saturation: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const lightness = max - d / 2;
+  const l = Math.min(Math.max(lightness, 0.35), 0.7);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + degrees(h * 60) + 360) % 360;
+  const s = (d ? d / (1 - Math.abs(2 * lightness - 1)) : 0) * saturation;
+  const channelAt = (k: number) => {
+    const at = (k + h / 30) % 12;
+    const v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(at - 3, 9 - at, 1));
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channelAt(0)}${channelAt(8)}${channelAt(4)}`;
+}
+
+/** The two colours of the logo for an accent. The sheet's mark runs from blue to teal; another accent
+ *  runs from itself to a neighbouring hue the same way (greens and cyans turn the other way round). */
+export function logoColors(accent: string): { from: string; to: string } {
+  const a = normalizeAccent(accent);
+  if (a === DEFAULT_ACCENT) return { ...BRAND };
+  return { from: turnHue(a, () => 0, 1), to: turnHue(a, (h) => (h > 60 && h <= 180 ? 40 : -40), 0.8) };
+}
+
 /** Every CSS variable for one accent in one scheme. Keys are variable names without "--". */
 export function buildTheme(accent: string, scheme: Scheme): Record<string, string> {
   const n = NEUTRALS[scheme];
@@ -193,6 +228,13 @@ export function buildTheme(accent: string, scheme: Scheme): Record<string, strin
     vars[`${key}-solid-hover`] = sol.hover;
     vars[`${key}-ink`] = sol.ink;
   }
+  const logo = logoColors(accent);
+  vars["logo-from"] = logo.from;
+  vars["logo-to"] = logo.to;
+  // the "2" of the wordmark: as on the sheet, the second colour on dark and the accent on light
+  const twos = [...(scheme === "dark" ? [logo.to] : []), vars["accent-text"]];
+  vars["brand-two"] =
+    twos.find((c) => contrast(c, surface) >= 4.5 && contrast(c, n.bg) >= 4.5) ?? (scheme === "dark" ? WHITE : DARK_INK);
   vars["idle"] = n.muted;
   vars["idle-soft"] = n.sunken;
 

@@ -105,6 +105,9 @@
   --bad-solid: #d9363e;
   --bad-solid-hover: #b32430;
   --bad-ink: #ffffff;
+  --logo-from: #3678f6;
+  --logo-to: #35d5d0;
+  --brand-two: #0958d9;
   --idle: rgba(0, 0, 0, 0.65);
   --idle-soft: rgba(0, 0, 0, 0.04);
   --log-text: #d9d9d9;
@@ -207,6 +210,9 @@
     --bad-solid: #ad393a;
     --bad-solid-hover: #7e2e2f;
     --bad-ink: #ffffff;
+    --logo-from: #3678f6;
+    --logo-to: #35d5d0;
+    --brand-two: #35d5d0;
     --idle: rgba(255, 255, 255, 0.65);
     --idle-soft: rgba(255, 255, 255, 0.08);
     --log-text: #d9d9d9;
@@ -305,6 +311,9 @@
   --bad-solid: #ad393a;
   --bad-solid-hover: #7e2e2f;
   --bad-ink: #ffffff;
+  --logo-from: #3678f6;
+  --logo-to: #35d5d0;
+  --brand-two: #35d5d0;
   --idle: rgba(255, 255, 255, 0.65);
   --idle-soft: rgba(255, 255, 255, 0.08);
   --log-text: #d9d9d9;

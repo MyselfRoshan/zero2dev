@@ -21,7 +21,7 @@ Contents: [1. Start](#1-start-zero2dev) · [2. Install Caddy](#2-install-a-runti
 | Open the dashboard again | Click the Zero2Dev icon on the taskbar or in the notification area, or double-click `zero2dev.exe` again (a second start just opens the dashboard of the one already running) |
 | Open the data folder | Right-click the icon > **Open data folder** |
 | Stop every service but keep Zero2Dev open | Right-click the icon > **Stop all services**, or **Stop all** on the dashboard or the Services page. Apps stop first, then databases, then the web server (and a service that others wait for stops after them); a message says how many stopped |
-| Quit | Right-click the icon in the notification area > **Quit Zero2Dev**, right-click the taskbar button > **Close window**, or **Quit Zero2Dev** at the bottom of the sidebar. Your running services are stopped cleanly first (the dialog lists them) |
+| Quit | Right-click the icon in the notification area > **Quit Zero2Dev**, right-click the taskbar button > **Close window**, or the power button at the bottom of the sidebar. Your running services are stopped cleanly first (the dialog lists them) |
 
 If Zero2Dev cannot start (another program uses its port, or the data folder is damaged), a message box says why.
 
@@ -30,26 +30,34 @@ If Zero2Dev cannot start (another program uses its port, or the data folder is d
 ![First run page asking for the access token](screenshots/01-first-run.png)
 
 You land on the **Dashboard**:
-- **On a fresh install:** a welcome card with a one-minute tour, and the **Get started** checklist. Each step has **Show me**, which starts the matching tutorial.
+- **On a fresh install:** four ways to begin (a new project from a framework, a project you have, a cloned repository, or a one-minute tour), and the **Get started** checklist. Each step has **Show me**, which starts the matching tutorial.
 - **Later, the state of everything at a glance:**
-  - A status line, such as "2 of 3 services running · sites served by Caddy (running)".
-  - Four tiles: Services, Sites, Runtimes and Databases. Each opens its page, already filtered.
-  - A live card per service, with its uptime, latest output line, Start, Stop and Restart, and links to its logs and address. **Start all** and **Stop all** are above the cards: the program does the ordering (databases first, and a service after the ones it starts after).
-  - A yellow notice for each service that crashed, until you start it again or dismiss it (see [Restart on crash](#start-order-and-restart-on-crash)).
-  - **Projects**, when you have made some: one **Start** and **Stop** per project (see [Projects](#projects-start-and-stop-a-whole-stack)).
-  - Your sites, each with an on/off switch.
-  - **Recent activity**: the latest output across all services.
+  - A status line, such as "2 of 3 services running, 1 failed", with **Start all** and **Stop all**: the program does the ordering (databases first, and a service after the ones it starts after).
+  - **Needs attention**, only when something does: a service that failed or crashed, or sites that cannot open because their web server is stopped or not installed. A site notice offers an action such as starting or installing its web server. Notices about failed or crashed services have **See logs** and a × to dismiss them.
+  - A line with what your services use together, your sites, runtimes and databases. Each part opens its page.
+  - **Projects**, when you have made some: one **Start** and **Stop** per project, its addresses, and its services joined in the order they start (see [Projects](#projects-start-and-stop-a-whole-stack)). A project at rest is one line; the arrow opens it, and starting it does too.
+  - Every service on a line: its state and uptime, its latest output, CPU and memory, Start or Stop, Restart, its address and its logs.
+  - Your sites, each with a **Start** or **Stop** button and, when it cannot be opened, the reason.
+  - **Recent activity**: starts, stops, errors and tasks across all services. The ordinary output is on the **Logs** page.
 
-![Empty dashboard with Create a service, Install a runtime and Create a site](screenshots/02-dashboard-empty.png)
+![A fresh dashboard: four ways to begin and the Get started checklist](screenshots/02-dashboard-empty.png)
 
-The left menu has **Dashboard**, **Services**, **Projects**, **Runtimes**, **Sites**, **Logs**, **Settings** and **Help**.
+The left menu has your daily pages on top (**Dashboard**, **Projects**, **Services**, **Sites**, **Logs**), then **Set up** (**Runtimes**, **Environment**, **Import from this PC**), and **Settings** and **Help** at the bottom.
 
-**Help** has interactive tutorials:
-- The tutorials are **Install a runtime**, **Create a service**, **Give it a local domain**, **Add a database**, **Open a project in your editor** and **A quick look around**.
+**Search or run a command** (`Ctrl+K`) works on every page. Type part of a name to open a service, a project or a site, or say what you want done: `stop shop`, `restart api`, `logs worker`, `install php`. The arrow keys choose, `Enter` runs it, `Esc` closes. Before you type, it offers to start or stop your projects.
+
+**New** next to it creates a service, a site or a project from any page.
+
+**Help** says what needs attention on this PC, and has the answers to what people ask most:
+- Type a few words, such as `port in use` or `certificate`, or open a question from the list. An answer has a few steps, the lines to copy with the folders of your PC already in them, and buttons that go to the place. Back in the browser returns to the answer. `Ctrl+K` finds the answers too.
+- **Copy details for a bug report** copies the version, what is installed and how your services run, to paste into an issue on GitHub. Passwords, variables, folders and the names you gave are left out; **See what is copied** shows it first.
+
+It also has interactive tutorials:
+- The tutorials are **Install a runtime**, **Create a service**, **Give it a local domain**, **Add a database**, **Open a project in your editor**, **Create a project** and **A quick look around**.
 - Starting one opens a small guide next to what to press, with an arrow pointing at it and the rest of the page dimmed (you can still click anywhere). It takes you to the right page and moves on by itself when it sees the step happen (the runtime finished installing, the service runs).
 - **Back**, **Skip** and the × always work. A reload continues where you were.
 
-The Help page also explains how runtimes, services, sites and the data folder fit together, and has fixes for the usual problems. The green *Connected* box at the bottom left means the page is talking to the program.
+The Help page also shows the folders of this install and explains the words used here. *Connected* at the bottom left means the page is talking to the program.
 
 ---
 
@@ -57,11 +65,21 @@ The Help page also explains how runtimes, services, sites and the data folder fi
 
 A *runtime* is a program Zero2Dev can run for you. **Caddy** is the web server that gives your apps local domains; Node and Go run your code.
 
-1. Open **Runtimes**. **List** and **Grid** (top right) switch between rows and tiles; the choice is remembered. In the grid, a tile's **Manage** or **Install…** opens its details in a dialog. In the list, every runtime is one row: its name, what it is, the versions you have (the default is marked *default*) and one button. Use the filters at the top (**All**, **Installed**, **Languages**, **Web servers**, **Databases**, **Code editors**, **Database tools**) to shorten the list.
-2. Press **Install…** on the **Caddy** row. The row opens with the newest version already picked and a line on how the download is checked; press **Install**.
-3. Zero2Dev downloads it, checks the download against the published checksum, and unpacks it into the `bin` folder next to `zero2dev.exe`. While it works, the row shows the progress, even when you close it. When it finishes, the version appears in the row and a **Caddy** service is created for you.
+1. Open **Runtimes**. What you have is on top, under **Installed**; everything else is listed by group below it. Type in **Find a runtime or a tool** to go straight to one, or shorten the page with the filters (**All**, **Installed**, **Languages**, **Tools**, **Web servers**, **Databases** and so on; in a narrow window they are a list).
+2. Press **Install** on the **Caddy** row. The button names the version you get: the newest one or, for Node.js and Java, the newest long-term version (LTS). Older ones are under **Other versions** next to it.
+3. Zero2Dev downloads it, checks the download against the published checksum, and unpacks it into the `bin` folder next to `zero2dev.exe`. The row shows the progress. When it finishes, the row shows the version and a **Caddy** service is created for you. If something goes wrong, the reason appears under the row with **Try again** and **Import file**.
 
-![Runtimes page: one row per runtime, grouped, with filters on top](screenshots/03-runtimes.png)
+![Runtimes page: every runtime is a row with its Install button](screenshots/03-runtimes.png)
+
+What the buttons in a row do:
+
+| In the row | What it does |
+| --- | --- |
+| **Install 2.9.1** | Installs that version |
+| **Update to 26.14.0** | Installs the new version beside the one you have, then says what is left to do (see [below](#install-runtimes-and-keep-several-versions-side-by-side)) |
+| **Open** | Starts a code editor, a database tool or an API client |
+| **Manage** | Folds out the versions you have: which services use them, **Make default**, **Remove**, and a list to install another one from |
+| **Other versions** (or **Details**, when there is only one) | The same list for something you have not installed yet |
 
 Other ways to get a runtime:
 
@@ -69,18 +87,18 @@ Other ways to get a runtime:
 | --- | --- |
 | **Detect on this PC** | A program is already installed. Zero2Dev lists what it finds on your PATH; press **Register** on a line, or **Register all**. Registering only remembers the path. |
 | **Register by path** | The program lives somewhere unusual, e.g. `C:\php\php.exe`. |
-| **Import it** (in an open row, under the version list) | Downloads are blocked on your network. Save the archive in your browser, then import it. Zero2Dev still verifies it. |
+| **Import file** (under **Other versions**, **Details** or **Manage**, beside the version list) | Downloads are blocked on your network. Save the archive in your browser, then import it. Zero2Dev still verifies it. |
 
 Nothing is installed system-wide: runtimes stay in the `bin` folder next to `zero2dev.exe`, and you can delete one by removing it from the list.
 
 ### Install runtimes and keep several versions side by side
 
-Every runtime has its own row on the **Runtimes** page; **Manage** opens it. You can install **as many versions as you like at the same time**, for example PHP 7.1 for an old project and PHP 8.4 for a new one.
+You can install **as many versions as you like at the same time**, for example PHP 7.1 for an old project and PHP 8.4 for a new one.
 
 1. Open **Runtimes**. Press **Check for new versions** to ask the publishers (nodejs.org, go.dev, GitHub for Caddy, windows.php.net, Adoptium, nginx.org) which versions exist. It tells you how many new ones it found. A site that cannot be reached is named in a notice; that runtime keeps the versions known before, and the others still work. The page asks once automatically the first time.
-2. In an open row, pick a version from the list and press **Install**. Tags: *latest* (newest of that version line), *LTS* / *stable* / *mainline*, *installed*, *unverified*.
+2. Press **Other versions** in a row (**Manage** when you have one already), pick a version from the list and press **Install**. Tags: *latest* (newest of that version line), *LTS* / *stable* / *mainline*, *installed*, *unverified*.
 
-   ![Runtimes page with one card per runtime, each with a version list](screenshots/12-runtimes-versions.png)
+   ![A row folded out, with its version list](screenshots/12-runtimes-versions.png)
 
 3. **Some downloads cannot be verified.** nginx.org publishes no checksum, and some old PHP releases (7.x) have none either. Zero2Dev tells you and asks you to confirm. It still downloads over HTTPS from the publisher only, and writes the SHA-256 it computed to `data\logs\installer.log`. If you have a SHA-256 you trust, use **Import file** and paste it instead; then it is verified like everything else.
 
@@ -88,13 +106,21 @@ Every runtime has its own row on the **Runtimes** page; **Manage** opens it. You
 
    ![Confirmation for an old PHP line without a published checksum](screenshots/14-php-old-unverified.png)
 
-4. Install a second version the same way. Both appear in the row. A newer version of a line you have shows as **Update** in the row, with **Select** to pick it. The first version you install becomes the **Default**; press **Make default** on another one to change it. **Remove** deletes one version only; if you remove the default, another installed version becomes the default.
+4. Install a second version the same way. The row shows both. The first version you install is the *default*, the one services use unless they pick another; press **Make default** under **Manage** to change it. **Remove** deletes one version only; if you remove the default, another installed version becomes the default. If a program is running from that version's folder (for example a `cloudflared tunnel` you started in a Command Prompt), Zero2Dev names it and offers **Stop it and remove**; whatever it serves goes offline. A running service or a shared site that uses the version has to be stopped first.
 
-   ![PHP card with two versions installed](screenshots/15-php-two-versions.png)
+   ![The PHP row with two versions installed](screenshots/15-php-two-versions.png)
 
    ![After Make default: PHP 8.4.1 is the default](screenshots/16-php-default-changed.png)
 
-5. **Choose a version per project.** In a service's form, the **Version** list shows every installed version of that type. Leave it on *Default (...)* to follow the default, or pick e.g. *PHP 7.1.33* for that service only. Another service can use PHP 8.4.1 at the same time.
+5. **Update.** A newer version of a line you have (8.3.13 for 8.3.12) shows as **Update to 8.3.13** in its row. **Update all** appears above the list when at least two verified updates are available and not already installing. Start unverified updates from their own rows. The new version is installed beside the old one, and nothing is switched or removed by itself. The row then says what is left, one step at a time:
+   - **Use 8.3.13 from now on** makes it the default. When services follow the default, Zero2Dev lists them first and offers a snapshot of their projects.
+   - **Restart** the services that still run the old version.
+   - **Remove 8.3.12**, once nothing uses it.
+   - **Keep 8.3.12** leaves everything as it is, and the row stops asking.
+
+   A service that is set to the old version is named, with a link to change it. Another line (PHP 8.4 beside 8.3) is not an update: install it from the list. Caddy is the exception: its next version is always offered as an update.
+
+6. **Choose a version per project.** In a service's form, the **Version** list shows every installed version of that type. Leave it on *Default (...)* to follow the default, or pick e.g. *PHP 7.1.33* for that service only. Another service can use PHP 8.4.1 at the same time.
 
 Good to know:
 - **Removing a version in use** is refused while a service picked that exact version; the message names the service.
@@ -150,9 +176,11 @@ Typical examples:
 - **A database**: Type *MariaDB*, *MySQL*, *PostgreSQL* or *Redis*. Nothing else is needed.
 - **Anything else**: Type *Custom command*, Program = the program, Arguments = its options.
 
-Click a service's name to open its page: **Edit** opens the same editor, and Cancel or Save brings you back. The page shows the exact command it runs (e.g. `node.exe server.js --port 3000`), folder, process id, start time, address and live output.
+With more than five services, the list has a search box (name, type, port or folder) and filters for the running, stopped and failed ones.
 
-![Service page showing running state, port link and live log lines](screenshots/06-service-running-logs.png)
+Click a service's name to open its page: **Edit** opens the same editor, and Cancel or Save brings you back. The page has the **Live output** with the **Details** beside it: CPU and memory, process id, start time, address, the sites and projects it belongs to, the services it starts after, the exact command it runs (e.g. `node.exe server.js --port 3000`) and its folders. A database shows its **Connection** first.
+
+![Service page: live output with the details beside it](screenshots/06-service-running-logs.png)
 
 **Open terminal.** The service page has an **Open terminal** button. It opens a console in the service's folder with the same environment the service starts with: the runtime versions the service uses are first on `PATH` (so `node -v`, `php -v` or `java -version` there match the service), `JAVA_HOME` or `GOROOT` is set, and so are the database variables, the `.env` file and the variables you gave the service. It opens Windows Terminal when it is installed, and a Command Prompt window otherwise. The console is yours: it is not stopped with the service and stays open when Zero2Dev quits. (Windows only; other systems answer that opening a terminal is not available. The hand-over of the environment to the console has not been checked in a real window yet.)
 
@@ -176,7 +204,6 @@ Pick a **Database** (also under Advanced) and the service gets its connection as
 | Node.js | Run a **script** or an **npm script** (names from your package.json are suggested); **Restart when a file changes** `--watch` (Node 18.11+); **debugger** `--inspect` [9229]; **NODE_ENV** [development] | npm's download cache: `data\node\npm-cache` |
 | PHP | **Document root**; **Router script**; php.ini **start from** development or production; **Extensions** (tick boxes for everything in that PHP's `ext` folder) [curl, fileinfo, mbstring, openssl, mysqli, pdo_mysql, pdo_sqlite, sqlite3, zip, intl]; **memory_limit** [256M], **upload_max_filesize** / **post_max_size** [64M], **max_execution_time** [60], **display_errors** [on], **date.timezone** [UTC]; **More php.ini lines**; **Xdebug** mode, start and editor port [9003] | The service's own `php.ini`, sessions, uploads and Xdebug output: `data\php\<service id>` |
 | Go | **Package** [.]; **Build tags**; **Keep Go's downloads and build cache in the data folder** [on] | `data\go` (GOPATH, GOCACHE, GOENV). Tools you install with `go install` (`air`, `dlv`, `gopls`) go to `data\go\path\bin` while that setting is on, and are on `PATH` for Go services, custom services (so `air` works as a command) and **Open terminal**. With the setting off, Go keeps its own default (`%USERPROFILE%\go`, tools in `%USERPROFILE%\go\bin`) and that folder is on `PATH` instead |
-| Go | **Package** [.]; **Build tags**; **Keep Go's downloads and build cache in the data folder** [on] | `data\go` (GOPATH, GOCACHE, GOENV). Tools you install with `go install` (`air`, `dlv`, `gopls`) go to `data\go\path\bin` while that setting is on, and are on `PATH` for Go services, custom services (so `air` works as a command) and **Open terminal**. With the setting off, Go keeps its own default (`%USERPROFILE%\go`, tools in `%USERPROFILE%\go\bin`) and that folder is on `PATH` instead |
 | Java | Run a **JAR** or a **main class** with a class path; **Max memory** `-Xmx`; **Pass the port as server.port** (Spring Boot); **debugger** [5005] | none |
 | MariaDB, MySQL | **Character set** [utf8mb4], **Collation**, **SQL mode** (server default, strict, permissive for old apps), **Max connections** [151], **InnoDB buffer pool** [128M], **Max packet size** [64M], **Log every query**, **Log slow queries** [after 2 s] | The database files: `data\mariadb\<service id>`, `data\mysql\...` |
 | PostgreSQL | **Max connections** [100], **Shared buffers** [128MB], **Log statements** [none], **Log statements slower than** [off], **Time zone** | `data\postgres\<service id>` |
@@ -199,16 +226,18 @@ A *site* maps a name like `demo.localhost` to a folder (a static website) or to 
    - **Points to**: *A service* (one of your services; the site follows its port), *A port* (an app you start yourself), or *A folder* (static files served as they are).
    - **HTTPS**: switch it on if you want `https://` (trusting the certificate is under [Address settings](#address-settings)).
 
-   ![New site form: name, domain, type static, folder to serve](screenshots/07-site-form.png)
+   ![New site form: a name, a domain and the folder it points to](screenshots/07-site-form.png)
 
-3. Click **Create site**. It is listed as *enabled* with its address:
+3. Click **Create site**. It is listed with its address, and its status says whether it can be opened. When it cannot, the status names what is in the way (*Shop web is stopped*) with a **Start** button:
 
-   ![Sites list showing demo.localhost on port 8080](screenshots/08-sites-list.png)
+   ![Sites list: demo.localhost on port 8080, with a notice that Caddy is not running yet](screenshots/08-sites-list.png)
 
 4. Go to **Services** and **Start** the **Caddy** service (created when you installed Caddy).
 5. Open `http://demo.localhost:8080` in your browser (HTTPS sites use port `8443`).
 
 Browsers resolve `*.localhost` to your own computer, so no hosts-file edit and no administrator rights are needed. Edits to sites are applied to Caddy automatically.
+
+Each row has one button. **Start** brings the site up: it starts the site server and the service behind it when they are not running. **Stop** takes the site offline without deleting it; services keep running. **Start all** and **Stop all** at the top of the page do the same for every site; the site server restarts once, not once per site.
 
 ### Which ending?
 
@@ -252,7 +281,7 @@ To show a site to a client, or to receive a webhook, without deploying anything:
 2. Make sure the site is **enabled** and the site server (Caddy or nginx) is **running** on the Services page.
 3. **Sites**, press **Share** on the site's row, choose **1, 4 or 8 hours** and press **Start sharing**. A panel appears under the site. It first says *Starting the tunnel...*, then *Almost ready*, and only then shows an address like `https://quiet-river-1234.trycloudflare.com` with **Copy link**, **Stop sharing** and the time left; the site also gets a **shared** tag. A brand-new address takes a few seconds to be known on the internet, and a browser that asks too early says *Server Not Found*; Zero2Dev checks for you and shows the address when it works.
    - If the panel says *This PC cannot open the public address yet* and stays like that for minutes, the network's DNS does not know the address (a filtering DNS, a company network or a VPN can do that). Try another network, or open the address from a phone on mobile data. `data\logs\cloudflared.log` says what each look-up saw.
-4. Send the address. **Stop sharing** ends it at once; it also ends when the hours are up, when you switch the site off or delete it, and when Zero2Dev quits.
+4. Send the address. **Stop sharing** ends it at once; it also ends when the hours are up, when you stop the site or delete it, and when Zero2Dev quits.
 
 **Read this first.** Anyone who has the address can open the site, and everything it serves or passes on: pages, files, an admin area, an API behind it. Share only what you are happy to show. The address is a quick tunnel from Cloudflare: free and without an account, but with no promise of uptime, and the address changes every time. For an HTTPS site the tunnel uses the site's own certificate name and does not check the local certificate (it is made by Caddy for this PC, so Cloudflare cannot know it). Cloudflare's own terms apply to the tunnel. Zero2Dev keeps the tunnel program's output in `data\logs\cloudflared.log`.
 
@@ -260,8 +289,8 @@ To show a site to a client, or to receive a webhook, without deploying anything:
 
 `*.localhost` domains open in every browser with no setup. A domain with another ending, such as `shop.test`, only opens when the Windows **hosts file** (`C:\Windows\System32\drivers\etc\hosts`) says it is this computer, and a hosts file has no wildcards: it needs one line per domain. Zero2Dev can keep those lines for you.
 
-1. Give a site a domain such as `shop.test` (pick `.test` in the site form). The Sites page says that it opens only with a line in the hosts file.
-2. Press **Turn it on** there, or open **Address settings** and, under **Domains outside .localhost**, press **Turn on**. Windows shows **one** prompt for administrator rights. It gives your Windows user permission to change this one file (it does not make Zero2Dev run as administrator, and nothing else is changed). Say no and nothing happens.
+1. Give a site a domain such as `shop.test` (pick `.test` in the site form). Its status on the Sites page says *Not in the hosts file*.
+2. Press **Add the line** there, or open **Address settings**. Under **Domains outside .localhost**, press **Turn on**. Windows shows **one** prompt for administrator rights. It gives your Windows user permission to change this one file (it does not make Zero2Dev run as administrator, and nothing else is changed). Say no and nothing happens.
 3. Zero2Dev writes a block between two marker lines:
 
    ```
@@ -271,12 +300,10 @@ To show a site to a client, or to receive a webhook, without deploying anything:
    ```
 
    Your own lines, above and below, are never touched. The file as it was is kept in `data\config\hosts.backup`.
-4. From then on the block follows the sites: add, rename, switch off or delete a site and the lines are rewritten. Sites on `.localhost` get no line.
+4. From then on the block follows the sites: add, rename, stop or delete a site and the lines are rewritten. Sites on `.localhost` get no line.
 5. **Turn off and undo** takes the block out and gives the permission back (Windows asks once more).
 
 Good to know: Chrome and Edge use the hosts file; Firefox with *DNS over HTTPS* set to maximum protection can skip it. Antivirus programs sometimes warn when the hosts file changes; the block only maps your own domains to `127.0.0.1`. If the file has a start line of the block without its end line, Zero2Dev changes nothing and says so: fix or delete the start line by hand.
-
-To take a site offline without deleting it, click **Disable** in its row; **Enable** brings it back. It works like Stop and Start for services. **Enable all** and **Disable all** at the top of the page switch every site at once; the site server restarts once, not once per site.
 
 **Prefer nginx?** Install nginx on the **Runtimes** page, then pick **nginx** on the **Sites** page under **Address settings > Advanced** and save. Zero2Dev creates an **Nginx (sites)** service, stops Caddy if it was running and starts nginx in its place. Sites, domains and ports stay the same. nginx only listens on `127.0.0.1`.
 
@@ -346,7 +373,7 @@ Mailpit is a pretend mail server. Your app sends its e-mails to it, and you read
 
 ### Composer
 
-Composer is PHP's package manager. It is a **tool** on the **Runtimes** page (group "Tools"): pick a version and click **Install**. Composer is one file (`composer.phar`) with a small launcher next to it, and it runs with PHP, so install a PHP version too.
+Composer is PHP's package manager. It is a **tool** on the **Runtimes** page (group "Tools"): press **Install** in its row. Composer is one file (`composer.phar`) with a small launcher next to it, and it runs with PHP, so install a PHP version too.
 
 - **Which PHP runs it:** the PHP of the service you run it for. In your own terminal, the `composer` command always uses your **default PHP**, whatever other PHP is on your PATH. Make a version the default on the Runtimes page.
 - **Where it keeps its files:** Composer's home (settings, `auth.json`, global packages) is `data\composer`, and its download cache is `data\composer\cache`. This applies to every PHP service, to **Open terminal** on a PHP service and to the `composer` command of the command line, so nothing is written to your user profile.
@@ -397,7 +424,7 @@ Zero2Dev downloads Python for you and runs your script or web app in a virtual e
 
 ## Run a task
 
-Some jobs run once and end: installing packages, building, running tests, migrating a database. A service's page has a **Run a task** section for them, under the snapshots and above **Live output**. It is there for Node, PHP, Go and Python services.
+Some jobs run once and end: installing packages, building, running tests, migrating a database. A service's page has a **Run a task** section for them, under **Live output**. It is there for Node, PHP, Go and Python services.
 
 1. Open the service's page and find **Run a task**. It lists the ready-made tasks of the service's type, each with a short explanation and the exact command it runs (for example `npm install`, `composer install`, `go mod tidy`, `pip install -r requirements.txt`). A task is only listed when the file it needs is in the project folder: **Composer install** needs `composer.json`, **Install requirements** needs `requirements.txt`.
 2. For a Node service the section also lists the **Scripts in package.json** (`dev`, `lint`, ...). They run with the service's package manager (the **Package manager** setting, npm unless you changed it), so `lint` runs `pnpm run lint` for a pnpm service.
@@ -444,7 +471,7 @@ Start a new Laravel, WordPress, Next.js, Vite, Django, FastAPI, Go, Spring Boot 
 4. **Read the plan.** *What will happen* on the right is checked again a moment after every change. It lists what is installed first (a runtime, Composer or a database server, each with the reason), the steps in order, and what is created: the services, the site, the project and the `.env` file. A **problem** (the folder already exists and is not empty, the parent folder is missing, the domain or port is taken, no runtime version fits) stops **Create project** and says what to change. A **warning** does not.
 5. **Create project.** The page switches to a progress list. Zero2Dev installs what is missing, starts the database and makes a database and a user for this project only (the password goes only in the project's `.env`), runs the framework's own generator, writes the `.env` and creates the services, the site and the project. Nothing outside the project folder and the Zero2Dev data folder is touched. You can leave the page; a message tells you when it is ready.
 
-When it is done, the result lists what was made with links to the service, the site and the project. **Start the project** runs its services and switches the site on; **Create another** returns to the form.
+When it is done, the result lists what was made with links to the service, the site and the project. **Start the project** runs its services and starts the site; **Create another** returns to the form.
 
 If a step fails, the page shows the error, removes what Zero2Dev had created (services, site, project, database and user) and keeps the generated folder, whose path is in the message, so you can look at it or delete it. Runtimes that were installed stay installed. **Back to the form** keeps your choices; change the name or delete the folder and try again.
 
@@ -454,7 +481,7 @@ If a step fails, the page shows the error, removes what Zero2Dev had created (se
 
 Run a Rust program or web server (Axum, Actix, Rocket ...) with Cargo, without installing Rust yourself.
 
-1. **Install Rust.** On the **Runtimes** page open the Rust card and press **Install**. Zero2Dev downloads rustup (`rustup-init.exe`, checked against the checksum rust-lang publishes) and runs it for you, with the **GNU** toolchain (`x86_64-pc-windows-gnu`). That needs no administrator install and no Visual Studio Build Tools, and nothing outside the Zero2Dev folder is changed (your `PATH` and the registry stay as they are). The first install downloads a few hundred MB and can take several minutes; the card shows what rustup is doing. The version shown on the card is the stable release of the day Zero2Dev was built; rustup installs the current `stable`.
+1. **Install Rust.** On the **Runtimes** page press **Install** in the Rust row. Zero2Dev downloads rustup (`rustup-init.exe`, checked against the checksum rust-lang publishes) and runs it for you, with the **GNU** toolchain (`x86_64-pc-windows-gnu`). That needs no administrator install and no Visual Studio Build Tools, and nothing outside the Zero2Dev folder is changed (your `PATH` and the registry stay as they are). The first install downloads a few hundred MB and can take several minutes; the card shows what rustup is doing. The version shown on the card is the stable release of the day Zero2Dev was built; rustup installs the current `stable`.
 2. **Create the service.** **New service**, type **Rust**, your project folder (it holds `Cargo.toml`). Choosing the folder fills in the name and, for Axum, port 3000.
 3. **Choose how it runs.** *Run*: `cargo run` (debug build) or `cargo run --release` (optimised, slower to build). *Package* is for a workspace (`-p name`), *Binary* for a package with more than one (`--bin name`), *Features* is a comma list (`--features a,b`). *Arguments for your app* are added after `--`.
 4. **The first start compiles** the project and all its crates, which can take minutes (watch the log). The build output goes to `data\rust\target\<service>`, not into your project, and every service has its own folder. Your program gets the port as the `PORT` variable, so read it, as the Axum starter does.
@@ -488,7 +515,7 @@ Where the data is: Bruno's preferences and workspaces are in `data\bruno`; your 
 
 ### CPU and memory
 
-The Services page has a **CPU** and a **Memory** column, each Dashboard card shows both next to its uptime, and the service page lists them under Process and Started. They are refreshed every 2 seconds while the service runs, and show "-" while it is stopped.
+The Services page has a **CPU** and a **Memory** column, each service on the Dashboard shows both next to its uptime (with the total above), and the service page has them under **Details**. They are refreshed every 2 seconds while the service runs, and show "-" while it is stopped.
 
 - **CPU** is the share of the **whole machine**, not of one core: a program that keeps one of eight cores fully busy shows `12.5 %`. It is the CPU time of the **whole process tree** (the service and everything it started, such as the workers of a dev server), also of children that have already exited. The first number appears after the second sample, about 4 seconds after the start.
 - **Memory** is the **working set** of the whole process tree: the memory the processes hold in RAM right now. It is the number Task Manager calls "Memory" per process, summed. Memory that processes share is counted once per process, so a tree of many workers can show more than it really uses.
@@ -589,11 +616,11 @@ A *project* is a named group of services and sites that belong together: for exa
 
 1. Open **Projects** and click **New project** (or **Create your first project**).
 2. Give it a **Project name**, tick the **Services** that belong to it and the **Sites** that go with them, and click **Create project**.
-3. In the list, each project shows its status (*stopped*, *partly running*, *running*), how many of its services run and how many of its sites are on. Use **Start** and **Stop** in its row, or the same buttons in the **Projects** box on the dashboard.
+3. The page shows each project with its status (*stopped*, *partly running*, *running*), its addresses, and its services in the order they start. Use **Start** and **Stop** at the top of the project; **Start the rest** starts what does not run yet. The dashboard shows the same.
 
 What the buttons do:
 - **Start** switches the project's sites on, makes sure the site server (Caddy or nginx) is running if the project has a site, and starts the project's services in the project's **start order** (below). Services that are already running are left alone. A service starts after the ones it needs: its database and the services it **starts after**, even if they are not in the project (see below).
-- **Stop** stops the project's services one at a time, from the bottom of the start order up, and switches the project's sites off again, as **Start** switched them on. The site server and every other service and site keep running.
+- **Stop** stops the project's services one at a time, from the bottom of the start order up, and stops the project's sites again, as **Start** started them. The site server and every other service and site keep running.
 
 **Start order.** Once a project has two or more services, its form shows them under **Start order**, in the order you ticked them. Use the arrows to move a service up or down.
 - Start goes down the list. It waits for each service to be running (or to fail) before it starts the next one.
@@ -633,7 +660,7 @@ Under **Advanced**, **Restart if it crashes** (off by default) starts a service 
 
 You are told when something crashes, whether or not it restarts:
 - **Tray balloon**: one when the service first crashes ("*Name* crashed. Zero2Dev is starting it again in 1 second."), one when Zero2Dev gives up ("*Name* keeps crashing"), and one for a service without restart on crash ("*Name* stopped unexpectedly. It was not restarted."). The retries in between are silent. Balloons need the tray icon, so they appear only while it is there.
-- **Dashboard and service page**: a yellow notice with the reason, **See logs** and **Dismiss**. It stays until you start the service again by hand or dismiss it.
+- **Dashboard and service page**: a line under **Needs attention** with the reason, **See logs** and, when no restart is planned, **Start again**; and a yellow notice on the service's page. Both stay until you start the service again by hand or dismiss it.
 
 ---
 
@@ -650,7 +677,6 @@ The programs Zero2Dev installs are not on your Windows `PATH`, so `node` in a ne
 - PowerShell: `. 'D:\zero2dev\data\shims\activate.ps1'`
 - Git Bash: `. /d/zero2dev/data/shims/activate.sh`
 
-The default runtimes are then first on `PATH` in that terminal, and `JAVA_HOME`, `GOROOT` and `GOPATH` are set there. The Go tools folders (`data\go\path\bin`, and Go's default `%USERPROFILE%\go\bin` when it exists) are on `PATH` too, so a tool you install later works at once. Nothing else changes. (If PowerShell says running scripts is disabled, run `Set-ExecutionPolicy -Scope Process Bypass` in that window first.) For the version a particular service uses, use **Open terminal** on its page instead.
 The default runtimes are then first on `PATH` in that terminal, and `JAVA_HOME`, `GOROOT` and `GOPATH` are set there. The Go tools folders (`data\go\path\bin`, and Go's default `%USERPROFILE%\go\bin` when it exists) are on `PATH` too, so a tool you install later works at once. Nothing else changes. (If PowerShell says running scripts is disabled, run `Set-ExecutionPolicy -Scope Process Bypass` in that window first.) For the version a particular service uses, use **Open terminal** on its page instead.
 
 **In every terminal (optional): the Environment page.** Open **Environment** in the sidebar. The top line says what Zero2Dev adds to your Windows environment right now. Below it, every folder and variable has its own switch. **Nothing is on by default**, and nothing changes until you apply.
@@ -683,7 +709,7 @@ Things to know:
 
 ## 5. Watch the logs
 
-- Each service page has **Live output**: type in **Filter lines** to search, **Pause** to stop scrolling, **Copy** to copy the lines, **Clear** to empty the view.
+- Each service page has **Live output**: type in **Filter lines** to search (matches are marked), **Errors** to see only the error output, **Pause** to stop scrolling, **Copy** to copy the lines, **Clear** to empty the view. The button beside **Pause** wraps long lines or keeps each on one line.
 - The **Logs** page shows output from all services in one stream.
 - Logs are also saved as files in `data\logs\`, one per service, so they survive a restart.
 
@@ -693,13 +719,12 @@ Things to know:
 
 ## 6. Settings
 
-The Settings page is split into sections, listed on the left (tabs on a narrow window): **Appearance**, **Sites** (a link to the [address settings](#address-settings)), **Downloads**, **Startup**, **This PC** and **Access** (the command-line shims moved to the Environment page). As soon as you change something, an **Unsaved changes** bar appears at the bottom with **Discard** and **Save settings**; leaving the page with unsaved changes asks first.
+The Settings page is split into sections, listed on the left (tabs on a narrow window): **Sites** (a link to the [address settings](#address-settings)), **Downloads**, **Startup**, **This PC** and **Access**. The command-line part is on the **Environment** page. As soon as you change something, an **Unsaved changes** bar appears at the bottom with **Discard** and **Save settings**; leaving the page with unsaved changes asks first.
 
 ![Settings page with its sections and the unsaved changes bar](screenshots/10-settings.png)
 
 | Section | Setting | What it does |
 | --- | --- | --- |
-| Appearance | **Theme**, **Accent colour** | How the dashboard looks; saved at once (see below) |
 | Sites | **Open address settings** | Ports, endings, the hosts file, the site server and HTTPS are set on the Sites page (see [Address settings](#address-settings)) |
 | Downloads | **Download proxy** | Used when installing runtimes on a company network, e.g. `http://proxy.company.com:8080`. Zero2Dev does not read the Windows proxy setting |
 | Startup | **Open this dashboard when Zero2Dev starts** | A switch |
@@ -708,10 +733,10 @@ The Settings page is split into sections, listed on the left (tabs on a narrow w
 
 ### Appearance
 
-**Appearance** is the first section of Settings. Changes apply at once and are saved straight away; there is nothing to Save, and the toast that confirms it has **Undo**.
+The button at the right end of the top bar opens **Theme** and **Accent colour**, from any page. Changes apply at once and are saved straight away; there is nothing to Save, and **Undo** is next to the confirmation.
 
-- **Theme**: **System** (follows Windows, and switches when Windows does), **Light** or **Dark**. The sun/moon button in the top bar switches between them from any page.
-- **Accent colour**: Blue (the default), Geek blue, Purple, Magenta, Volcano, Orange, Green or Cyan, or **Custom…** for any colour (the colour picker or a `#rrggbb` code). Buttons, links, the selected menu item, switches and progress bars all take the new colour, in light and dark. A preview shows them before you leave the page.
+- **Theme**: **System** (follows Windows, and switches when Windows does), **Light** or **Dark**.
+- **Accent colour**: Blue (the default), Geek blue, Purple, Magenta, Volcano, Orange, Green or Cyan, or any colour of your own (the colour picker or a `#rrggbb` code). Buttons, links, the selected menu item, switches and progress bars all take the new colour, in light and dark.
 - Very light or bright colours stay readable: Zero2Dev uses a deeper shade or dark text where white text would be hard to read.
 - The choice is kept by Zero2Dev itself, so another browser shows the same theme.
 
@@ -744,7 +769,8 @@ Settings of the editors and database tools never go into `bin`. Only tools Zero2
 
 - **Move or copy** the whole folder (exe, `bin` and `data`) to another drive or a USB stick. Stop Zero2Dev first.
 - **Back up** by copying `data\` while Zero2Dev is stopped. `bin\` only holds downloads that can be installed again.
-- **Reset** by stopping Zero2Dev and deleting `data\` (and `bin\` to remove the runtimes too). If you turned on *Add Zero2Dev's tools to my Windows user PATH*, turn it off first so your user `PATH` is cleaned up.
+- **Reset** by stopping Zero2Dev and deleting `data\` (and `bin\` to remove the runtimes too). Take back first what you turned on in Windows: **Remove everything** on the **Environment** page, and **Turn off and undo** in the [address settings](#address-settings).
+  If you enabled Caddy certificate trust, also run `certmgr.msc` and delete **Caddy Local Authority** under **Trusted Root Certification Authorities**.
 - **Upgrading from 0.0.1**: runtimes you installed before are moved from `data\runtimes` to `bin` the first time 0.0.2 starts.
 - **Different location**: set `ZERO2DEV_HOME` to another data folder (runtimes then go to its `bin` subfolder) and, if you like, `ZERO2DEV_BIN` to another runtimes folder.
 
@@ -756,11 +782,11 @@ Keep `data\token` private: anyone who has it can start programs on your computer
 
 | Problem | What to do |
 | --- | --- |
-| A runtime will not install | **Runtimes** → open the failed job → **Show installer log** (also `data\logs\installer.log`). The message names the step that failed |
+| A runtime will not install | **Runtimes**: the reason is under its row, with **Show installer log** (also `data\logs\installer.log`). The message names the step that failed |
 | Download blocked or very slow | Set a **Download proxy** in Settings, or use **Import file** with an archive you downloaded yourself |
 | Windows or antivirus warns about `zero2dev.exe` | The program is not code-signed yet and it downloads and starts programs, which antivirus heuristics dislike. Check the SHA-256 in the release's checksum file, then allow it |
 | *Port already in use* | Another program uses that port; the message names it when Windows tells (`held by nginx, process 1234`). Close that program, or pick a different port in the service or in **Sites, Address settings**. Picking **Without a port number** there explains IIS and other usual holders of 80 and 443 |
-| **Share** says *Install cloudflared* or *The site server is not running* | Install **cloudflared** on the Runtimes page (Tools), and start the **Caddy** (or nginx) service on the Services page. A site that is switched off cannot be shared |
+| **Share** says *Install cloudflared* or *The site server is not running* | Install **cloudflared** on the Runtimes page (Tools), and start the **Caddy** (or nginx) service on the Services page. A stopped site cannot be shared |
 | A shared address does not open or says *Bad gateway* | The site server or your app stopped, or the tunnel is still coming up (give it a few seconds). Press **Stop sharing** and **Share** again for a new address |
 | `shop.test` (a domain that does not end in `.localhost`) will not open | It needs a line in the Windows hosts file: **Sites, Address settings, Turn on**. The Sites page marks such sites. Firefox with DNS over HTTPS at maximum protection skips the hosts file |
 | `demo.localhost:8080` will not open | Check that the **Caddy** service is *running* (Services page) and read its log |

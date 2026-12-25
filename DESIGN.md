@@ -114,14 +114,24 @@ The values in the front matter are the defaults: light theme, accent `#1677FF`. 
 
 Zero2Dev is a local tool for developers who may be new to it. Screens favour plain words over jargon, show what will happen before it happens, and keep the state of every service visible.
 
+**What a screen is for decides its order.** People open Zero2Dev to get their stack running, to see what is wrong, and to leave again. So a screen puts first what needs them, then what they do every day, then the details; what is set up once goes last. Say a thing in one place: a number that is in the list needs no tile above it.
+
+## Brand
+
+The masters are the SVGs in [docs/brand](docs/brand): the mark (full colour, one colour, and a small cut without nodes for 16–32 px), the app icon on navy, and the lockups for dark, light and one colour. The colours are navy `#101828`, blue `#3678F6` and teal `#35D5D0`. The wordmark is Montserrat Bold, narrowed and turned into paths.
+
+- In the dashboard use `ui/Logo.svelte`. **The logo follows the accent:** the mark and the browser tab icon run from `--logo-from` to `--logo-to` (`logoColors` in `theme.ts`), the wordmark takes the text colour, and its "2" takes `--brand-two`. With the default accent they are the sheet's blue and teal.
+- The tray icon, the program's icon and the files in `docs/brand` always keep the sheet's colours.
+- **The mark is constructed, not traced.** `scripts/brand.mjs` holds its measurements: the lower ribbon is the upper one turned half a turn, both diagonals share one slope and are as wide as the bars are high, the folds run at 45°, and every face lies on a solid ribbon so that no background shows through a joint. Change it there, never in the files it writes (`docs/brand`, `web/public/favicon.svg`, `web/src/lib/mark.ts`). Then run `node scripts/brand.mjs`, `vp check --fix` in `web/`, `node scripts/icons.mjs` and `node scripts/winres.mjs`.
+
 ## Colors
 
 **One seed per colour.** The accent (antd's `colorPrimary`) and the three status colours are seeds. Each seed expands into antd's 10-step palette with `@ant-design/colors` (the generator antd itself uses). In dark mode the dark algorithm is used, against the `#141414` surface. The steps are available as `--primary-1` … `--primary-10`, `--success-1` …, `--warning-1` … and `--error-1` ….
 
-**Accent.** The user picks it in Settings → Appearance. The presets are antd's preset primaries: Blue `#1677FF` (default), Geek blue `#2F54EB`, Purple `#722ED1`, Magenta `#EB2F96`, Volcano `#FA541C`, Orange `#FA8C16`, Green `#52C41A` and Cyan `#13C2C2`. Gold, yellow and lime are not presets because they read as warnings. Any `#rrggbb` can still be chosen as a custom colour.
+**Accent.** The user picks it with the theme button in the top bar. The presets are antd's preset primaries: Blue `#1677FF` (default), Geek blue `#2F54EB`, Purple `#722ED1`, Magenta `#EB2F96`, Volcano `#FA541C`, Orange `#FA8C16`, Green `#52C41A` and Cyan `#13C2C2`. Gold, yellow and lime are not presets because they read as warnings. Any `#rrggbb` can still be chosen as a custom colour.
 
 **Contrast rule (our one change from antd).** Text, and fills that carry text, must reach WCAG AA, 4.5:1:
-- **Text in the accent or a status colour:** step 6, or the first deeper step that reads on the surface. Default blue links are `#0958D9`. Success text is `#237804`, not `#52C41A`.
+- **Text in the accent or a status colour:** step 6, or the first deeper step that reads on everything it stands on: a card, the page, a menu, and its own step-1 tint (a tag, the selected menu item). Default blue links are `#0958D9`. Success text is `#237804`, not `#52C41A`; error text is `#B32430`.
 - **Filled buttons:**
   - step 6 with white text when that reads;
   - else one step deeper with white;
@@ -154,7 +164,7 @@ Tertiary text (.45) is for placeholders only. It does not reach 4.5:1, so hints 
 | Surfaces | `--bg`, `--surface`, `--surface-2`, `--elevated`, `--sunken`, `--fill`, `--mask` |
 | Lines and text | `--line`, `--line-strong`, `--text`, `--muted`, `--subtle`, `--disabled` |
 | Depth | `--shadow` (elevated), `--shadow-sm` (hover lift) |
-| Log viewer | `--log-bg`, `--log-text`, `--log-dim`, `--log-err`, `--log-sys` |
+| Log viewer | `--log-bg`, `--log-text`, `--log-dim`, `--log-err` on `--log-err-bg`, `--log-sys` |
 
 ## Typography
 
@@ -173,8 +183,11 @@ Tertiary text (.45) is for placeholders only. It does not reach 4.5:1, so hints 
   1. the page in `--bg`;
   2. cards in `--surface`;
   3. dialogs, menus and the tour guide in `--elevated`.
-- The sidebar is 224 px and collapses to icons below 1000 px. Forms use two columns (`.grid2`) that stack below 560 px.
-- Every page works at 420 px width.
+- **Sidebar:** 224 px, icons only (64 px) below 1000 px and 48 px below 560 px. Three groups, from `web/src/lib/nav.ts`: the daily pages, **Set up**, and Settings and Help at the bottom.
+- **Top bar:** the page title, with the list it belongs to as the way back (`Services / Shop web`), then the search (Ctrl+K), **New**, and the theme button. A page adds no back link of its own.
+- **Side column:** 344 px (420 px for a plan) from 1160 px up. It holds what explains the main column, and stays in view beside a long form. The button that finishes the form never leaves the window.
+- Forms use two columns (`.grid2`) that stack below 560 px.
+- **Narrow windows:** every page works at 420 px width with every action in sight, because the dashboard often sits beside an editor. A table (`.t.foldable` in a `.t-wrap`) folds each row into a block instead of scrolling its buttons away. Lists adapt to the box they are in (container queries), not to the window.
 
 ## Elevation & Depth
 
@@ -191,12 +204,17 @@ Motion uses antd's durations: 0.1 s (hover, colour), 0.2 s (enter, move) and 0.3
 
 ## Components
 
+- **Search (Ctrl+K):** `CommandPalette.svelte`, a dialog with one field over a list. `web/src/lib/palette.ts` builds the commands and ranks them, and has the tests. An action offered on a page is offered here too, under the same name; only what can be done right now is listed.
+- **Needs attention:** the first card of the dashboard, shown only when it has something to say (`web/src/lib/attention.ts`). One line per problem: what happened, why, and the button that fixes it. Things that are merely stopped are not problems.
+- **Help:** `web/src/lib/help.ts` holds the questions, in the words of the person who has them, with short steps and links to the exact place. Names on the screen are written `**New site**`; a test checks that they still exist, so rename them there too.
+- **Project panel:** a card with the project's state, one Start and one Stop, its addresses, and its services on a **rail**: their state dots joined by a line in the order Start brings them up. The line below a running service is success green, so you can watch a stack come up. The rail is only for things that start in order.
 - **Buttons**, 32 high (24 small, 40 large), with padding 0 15:
   - **Primary:** `--accent-solid`; hover `--accent-hover`, active `--accent-active`. **One primary per view.**
   - **Default:** surface with a `--line-strong` border; on hover the border and text turn accent.
   - **Danger:** error text or the error solid.
   - **Text buttons** (`.ghost`) and **link buttons** (`.linkish`) are for quiet actions. Text buttons get a `--fill` hover.
   - Disabled controls use `--disabled` text on `--sunken`.
+  - **Rows of a list:** Start or Stop is a small button that keeps its place when the state changes; the rest are icons with a label for screen readers and a tooltip. Delete is last and grey until pointed at.
 - **Inputs and selects**, 32 high, `--line-strong` border:
   - hover: the border turns accent;
   - focus: an accent border plus a 2 px `--accent-outline` ring;
@@ -204,7 +222,7 @@ Motion uses antd's durations: 0.1 s (hover, colour), 0.2 s (enter, move) and 0.3
   - Hints sit below in `--muted` at 12 px.
 - **Switch** 44×22, accent when on. **Segmented control:** a `--sunken` track with the selected item raised on `--surface`.
 - **Cards and section cards:** `--surface`, a `--line` border, radius 8, a 16 px title. Settings and the service editor use `.section-card` with a header line explaining the section.
-- **Tables:** header in `--surface-2`, weight 600 at 12–14 px, `--line` row borders, and a `--surface-2` row hover.
+- **Tables:** header in `--surface-2`, weight 600 at 12–14 px, `--line` row borders, and a `--surface-2` row hover. The first cell has the name with one muted line on what it is.
 - **Badges and tags:** radius 4, step-1 background, step-3 border and readable text. Service states always show a dot and a word, never colour alone:
 
   | State | Colour | Dot |
@@ -213,13 +231,16 @@ Motion uses antd's durations: 0.1 s (hover, colour), 0.2 s (enter, move) and 0.3
   | starting / stopping | warning | spinning ring |
   | failed | error | diamond |
   | stopped | neutral (`--idle`) | hollow ring |
+  | partly running (a project) | success | half disc |
+
+  A dot without its badge is `.sd` with the state as a class. Beside a word that stands elsewhere in the row, the badge is `.bare`.
 
 - **Notices (antd Alert):** step-1 background, step-3 border, an icon in the status colour, radius 8. Info uses the accent; warnings and errors use their colours.
-- **Dialogs:** `--elevated`, radius 8, `--shadow`, a 16 px title. The footer is right-aligned, with the primary button last. Destructive confirms use the danger solid.
+- **Dialogs:** `--elevated`, radius 8, `--shadow`, a 16 px title. The footer is right-aligned, with the primary button last. Destructive confirms use the danger solid. A form opens with the focus in its first field, a question on Cancel, and closing gives the focus back to what opened it (`web/src/lib/dialog.ts`).
 - **Toasts:** `--elevated` with `--shadow`, an icon in the status colour, short text, and an action (Undo, See logs) when one exists.
 - **Progress:** an 8 px track in `--sunken`, filled with the accent, success when done and error when failed.
 - **Sidebar menu:** 40 px items. The selected item has a `--accent-soft` background with `--accent-text`; hover is `--fill`.
-- **Log viewer:** always dark (`--log-bg`) in both themes, monospace at 13 px. stderr is in `--log-err` and Zero2Dev's own lines in `--log-sys`.
+- **Log viewer:** always dark (`--log-bg`) in both themes, monospace at 12 px. stderr is in `--log-err` on `--log-err-bg` with a mark on the left, and Zero2Dev's own lines are in `--log-sys`.
 - **Tour guide:**
   - It is an elevated panel with an arrow, placed next to the highlighted element.
   - The rest of the page is dimmed with `--mask`, and an accent ring outlines the target. Clicks still pass through.
@@ -235,10 +256,12 @@ Motion uses antd's durations: 0.1 s (hover, colour), 0.2 s (enter, move) and 0.3
 - **Do** stay on the 4 px grid and the 400/600 weights.
 - **Don't** add shadows to cards, pills to buttons, or custom easing curves.
 - **Don't** show a state by colour alone. Pair it with a word or an icon.
+- **Don't** call something fine because it is switched on. A site is *Reachable* only when its server and its service run and its domain has the line it needs in the hosts file; otherwise name what is in the way.
+- **Don't** join facts with middle dots. Use a comma, a line of its own or a column.
 
 ## Theming
 
-- **Settings → Appearance:** the user chooses **System, Light or Dark**, and an **accent** (a preset or a custom colour). A button in the top bar cycles through System, Light and Dark.
+- **The theme button** at the right end of the top bar opens a popover: **System, Light or Dark**, and an **accent** (a preset or a custom colour). The search has the three themes too.
 - **Storage:** the choice is saved in the daemon's settings (`theme`: `system` | `light` | `dark`; `accent`: `#rrggbb`). It follows the user to any browser that opens the dashboard.
 - **Applying it:**
   - `theme.ts` builds both variable sets for the accent and writes the current one on `<html>`, together with `data-theme` and `color-scheme`.
