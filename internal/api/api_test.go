@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -570,6 +571,8 @@ func TestSitesAndSettingsAPI(t *testing.T) {
 	if set.Theme != "system" || set.Accent != "#1677ff" {
 		t.Fatalf("appearance defaults: %q %q", set.Theme, set.Accent)
 	}
+	var told []string // the tray follows the accent
+	e.srv.AccentChanged = func(a string) { told = append(told, a) }
 	e.do("PUT", "/api/settings", map[string]any{"theme": "Dark", "accent": "#722ED1"}, &set)
 	if set.Theme != "dark" || set.Accent != "#722ed1" || set.ProxyHTTPPort != 9080 {
 		t.Fatalf("appearance update: %+v", set)
@@ -577,6 +580,10 @@ func TestSitesAndSettingsAPI(t *testing.T) {
 	e.errCode("PUT", "/api/settings", map[string]any{"theme": "neon"}, 400)
 	e.errCode("PUT", "/api/settings", map[string]any{"accent": "blue"}, 400)
 	e.errCode("PUT", "/api/settings", map[string]any{"accent": "#12345"}, 400)
+	e.do("PUT", "/api/settings", map[string]any{"theme": "light"}, &set)
+	if !slices.Equal(told, []string{"#722ed1"}) {
+		t.Fatalf("AccentChanged got %q", told)
+	}
 
 	if resp := e.do("DELETE", "/api/sites/"+site.ID, nil, nil); resp.StatusCode != 204 {
 		t.Fatal("delete site")

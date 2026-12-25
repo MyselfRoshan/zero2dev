@@ -36,7 +36,8 @@
 
 ### A new logo
 
-- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard and the browser tab the logo takes the accent colour you chose; the tray and program icons stay blue and teal. The artwork is in `docs/brand`.
+- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard, the browser tab and the tray the logo takes the accent colour you chose; the program's file icon (`zero2dev.exe` in Explorer) stays blue and teal. The artwork is in `docs/brand`.
+- **Fix:** the tray icon did not come back after Windows Explorer restarted.
 
 ### Removing a runtime that is in use
 
