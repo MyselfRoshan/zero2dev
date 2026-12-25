@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -183,8 +184,18 @@ func run() error {
 		GoURL: os.Getenv("ZERO2DEV_GO_URL"), GoBase: os.Getenv("ZERO2DEV_GO_BASE_URL"),
 		CaddyURL: os.Getenv("ZERO2DEV_CADDY_URL"), PHPArchiveURL: os.Getenv("ZERO2DEV_PHP_ARCHIVE_URL"),
 	}
-	// Crash balloons go to the tray icon once it is up (it is created after the API starts).
+	// Crash balloons and the accent colour go to the tray icon once it is up (it is created after the API
+	// starts).
 	var trayIcon atomic.Value // tray.Icon
+	// The accent is read from the store under the lock, so the last call always shows the stored one.
+	var accentMu sync.Mutex
+	syncAccent := func() {
+		accentMu.Lock()
+		defer accentMu.Unlock()
+		if ti, ok := trayIcon.Load().(tray.Icon); ok {
+			ti.SetAccent(st.Snapshot().Settings.Accent)
+		}
+	}
 	sup.OnCrash = func(c supervisor.Crash) {
 		if title, text := crashNotice(c); title != "" {
 			if ti, ok := trayIcon.Load().(tray.Icon); ok {
@@ -215,14 +226,15 @@ func run() error {
 		Cfg: cfg, Store: st, Hub: hub, Sup: sup, Runtimes: rt, Installer: inst, Sites: site,
 		Catalog: loadCatalog, Remote: remote,
 		UI: webui.FS(), Version: version, Started: time.Now(),
-		PickFolder: folderPicker(),
-		PickFile:   filePicker(),
-		Launch:     launch.Start,
-		Terminal:   launch.OpenTerminal,
-		EnvApply:   func(d store.Data) error { return envreg.Apply(cfg.Home, d) },
-		EnvReport:  func(d store.Data) envreg.Report { return envreg.Inspect(cfg.Home, d) },
-		Quit:       quit,
-		Jobs:       jobReg, DB: dbm, Snapshots: snaps, Migrate: migr,
+		PickFolder:    folderPicker(),
+		PickFile:      filePicker(),
+		Launch:        launch.Start,
+		Terminal:      launch.OpenTerminal,
+		EnvApply:      func(d store.Data) error { return envreg.Apply(cfg.Home, d) },
+		EnvReport:     func(d store.Data) envreg.Report { return envreg.Inspect(cfg.Home, d) },
+		Quit:          quit,
+		AccentChanged: func(string) { syncAccent() },
+		Jobs:          jobReg, DB: dbm, Snapshots: snaps, Migrate: migr,
 		Tasks: taskMgr, NewProject: newProj, ProjectFile: projFile, Hosts: hostsMgr, Tunnels: tunnels,
 	})
 
@@ -242,6 +254,7 @@ func run() error {
 	var ti tray.Icon
 	ti, terr := tray.Start(tray.Menu{
 		Tooltip:  "Zero2Dev",
+		Accent:   st.Snapshot().Settings.Accent,
 		Taskbar:  true, // a taskbar button: Windows shows it as running
 		OnOpen:   func() { openBrowser(url) },
 		OnFolder: func() { openFolder(cfg.Home) },
@@ -256,6 +269,7 @@ func run() error {
 	if terr == nil {
 		trayIcon.Store(ti)
 		defer ti.Close()
+		syncAccent() // it may have been changed while the icon was starting
 		go trayTooltip(ctx, ti, st, sup)
 		if !openOnStart {
 			ti.Notify("Zero2Dev is running", "Click here or the Zero2Dev icon to open the dashboard.")

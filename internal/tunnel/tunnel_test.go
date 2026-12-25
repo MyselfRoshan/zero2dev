@@ -141,12 +141,12 @@ func TestAddressIsFoundInCloudflaredOutput(t *testing.T) {
 
 func TestArgsForHTTPAndHTTPSSites(t *testing.T) {
 	st := model.Settings{ProxyHTTPPort: 8080, ProxyHTTPSPort: 8443}
-	got := strings.Join(Args(model.Site{Domain: "shop.localhost"}, st), " ")
-	if got != "tunnel --no-autoupdate --url http://127.0.0.1:8080 --http-host-header shop.localhost" {
+	got := strings.Join(Args(model.Site{Domain: "shop.localhost"}, st, "own.yml"), " ")
+	if got != "tunnel --no-autoupdate --config own.yml --url http://127.0.0.1:8080 --http-host-header shop.localhost" {
 		t.Fatal(got)
 	}
-	got = strings.Join(Args(model.Site{Domain: "shop.localhost", HTTPS: true}, st), " ")
-	if got != "tunnel --no-autoupdate --url https://127.0.0.1:8443 --no-tls-verify --origin-server-name shop.localhost --http-host-header shop.localhost" {
+	got = strings.Join(Args(model.Site{Domain: "shop.localhost", HTTPS: true}, st, "own.yml"), " ")
+	if got != "tunnel --no-autoupdate --config own.yml --url https://127.0.0.1:8443 --no-tls-verify --origin-server-name shop.localhost --http-host-header shop.localhost" {
 		t.Fatal(got)
 	}
 }
@@ -160,7 +160,11 @@ func TestStartShowsTheAddressWhenCloudflaredPrintsIt(t *testing.T) {
 	if tn.State != StateStarting || tn.URL != "" || tn.Hours != 4 || !tn.EndsAt.Equal(tn.StartedAt.Add(4*time.Hour)) {
 		t.Fatalf("%+v", tn)
 	}
-	if strings.Join(e.args, " ") != "tunnel --no-autoupdate --url http://127.0.0.1:80 --http-host-header shop.localhost" || e.dir != filepath.Join(e.home, "cloudflared") {
+	own := filepath.Join(e.home, "cloudflared", "zero2dev.yml")
+	if b, err := os.ReadFile(own); err != nil || !strings.Contains(string(b), "no-autoupdate: true") {
+		t.Fatalf("its own configuration file: %q %v", b, err)
+	}
+	if strings.Join(e.args, " ") != "tunnel --no-autoupdate --config "+own+" --url http://127.0.0.1:80 --http-host-header shop.localhost" || e.dir != filepath.Join(e.home, "cloudflared") {
 		t.Fatalf("args %v dir %s", e.args, e.dir)
 	}
 	e.emit("INF Requesting new quick Tunnel on trycloudflare.com...")
@@ -280,7 +284,7 @@ func TestHTTPSSiteUsesTheHTTPSPortAndTheCertificateName(t *testing.T) {
 	if _, err := e.m.Start("s2", 1); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(e.args, " ") != "tunnel --no-autoupdate --url https://127.0.0.1:443 --no-tls-verify --origin-server-name secure.localhost --http-host-header secure.localhost" {
+	if strings.Join(e.args, " ") != "tunnel --no-autoupdate --config "+filepath.Join(e.home, "cloudflared", "zero2dev.yml")+" --url https://127.0.0.1:443 --no-tls-verify --origin-server-name secure.localhost --http-host-header secure.localhost" {
 		t.Fatal(e.args)
 	}
 }

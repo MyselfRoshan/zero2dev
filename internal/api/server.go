@@ -62,6 +62,9 @@ type Deps struct {
 	// Quit stops the daemon (POST /api/shutdown): the same path as Ctrl+C or the
 	// tray's Quit. nil disables the endpoint.
 	Quit func()
+	// AccentChanged is told the accent colour (#rrggbb, lower case) after PUT /api/settings stored
+	// one, changed or not: the tray icon follows it. nil: nobody is told.
+	AccentChanged func(accent string)
 	// Terminal opens a console window in dir with the environment env (launch.OpenTerminal); nil
 	// disables POST /api/services/{id}/terminal. Replaced in tests.
 	Terminal func(dir string, env []string) error

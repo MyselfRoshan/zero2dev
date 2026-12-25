@@ -147,6 +147,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if in.Accent != nil && s.AccentChanged != nil {
+		s.AccentChanged(s.Store.Snapshot().Settings.Accent)
+	}
 	if changedProxy {
 		if err := s.Sites.Regenerate(); err != nil {
 			return apperr.Internal("cannot write the site server config: %v", err)

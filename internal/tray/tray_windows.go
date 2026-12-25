@@ -10,7 +10,7 @@ import (
 	"unsafe"
 )
 
-// Raw Win32 (no cgo, no third-party module): a message-only window owns a
+// Raw Win32 (no cgo, no third-party module): a hidden window owns a
 // Shell_NotifyIcon icon; its window procedure handles clicks and the menu.
 
 var (
@@ -57,6 +57,8 @@ const (
 	wmTray      = wmApp + 1
 	wmModify    = wmApp + 2 // apply a pending tooltip or balloon on the tray thread
 	wmMinimize  = wmApp + 3 // put the taskbar window back to minimized
+	wmRecolor   = wmApp + 4 // repaint the icons in a new accent on the tray thread
+	wmRemove    = wmApp + 5 // Close: remove the icon and end the thread
 
 	wmSize        = 0x0005
 	wmQueryOpen   = 0x0013
@@ -72,6 +74,8 @@ const (
 	wsSysMenu         = 0x00080000
 	wsMinimizeBox     = 0x00020000
 	wsExAppWindow     = 0x00040000
+	wsExToolWindow    = 0x00000080
+	wsPopup           = 0x80000000
 	swShowMinNoActive = 7
 
 	ninBalloonUserClick = 0x0405
@@ -93,9 +97,8 @@ const (
 	tpmNoNotify    = 0x0080
 	tpmRightButton = 0x0002
 
-	hwndMessage = ^uintptr(2) // (HWND)-3
-	smCxSmIcon  = 49
-	smCxIcon    = 11
+	smCxSmIcon = 49
+	smCxIcon   = 11
 
 	cmdOpen    = 1
 	cmdFolder  = 2
@@ -155,7 +158,9 @@ type icon struct {
 	taskbarMsg uint32
 	win        uintptr // the taskbar button's window (Menu.Taskbar), 0 without one
 	bigIcon    uintptr
+	drawn      string // the accent of hIcon and bigIcon (tray thread only)
 	mu         sync.Mutex
+	accent     string // the accent wanted
 	tip        string
 	info       [2]string // pending balloon title, text
 	closed     bool
@@ -171,6 +176,20 @@ var (
 	className = syscall.StringToUTF16Ptr("Zero2DevTray")
 )
 
+// The two calls that put something on the user's screen. Tests replace them, so that
+// they run the tray without showing an icon or a taskbar button.
+var (
+	shellNotify = func(op uintptr, d *notifyIconData) bool {
+		r, _, _ := pShellNotifyIconW.Call(op, uintptr(unsafe.Pointer(d)))
+		return r != 0
+	}
+	showTaskbarButton = func(w uintptr) {
+		// Twice: the first ShowWindow of a process may use the shortcut's "Run" setting instead.
+		pShowWindow.Call(w, swShowMinNoActive)
+		pShowWindow.Call(w, swShowMinNoActive)
+	}
+)
+
 func utf16Into(dst []uint16, s string) {
 	u, _ := syscall.UTF16FromString(s)
 	if len(u) > len(dst) {
@@ -184,7 +203,8 @@ func Start(m Menu) (Icon, error) {
 	if current != nil {
 		return nil, fmt.Errorf("tray already started")
 	}
-	t := &icon{menu: m, tip: m.Tooltip, done: make(chan struct{})}
+	t := &icon{menu: m, tip: m.Tooltip, accent: normalizeAccent(m.Accent), done: make(chan struct{})}
+	t.drawn = t.accent
 	ready := make(chan error, 1)
 	go t.loop(ready)
 	if err := <-ready; err != nil {
@@ -212,8 +232,11 @@ func (t *icon) loop(ready chan<- error) {
 		return
 	}
 	hinst, _, _ := pGetModuleHandleW.Call(0)
-	hwnd, _, err := pCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(className)),
-		0, 0, 0, 0, 0, hwndMessage, 0, hinst, 0)
+	// A hidden top-level window, not a message-only one: only top-level windows get the broadcast
+	// "TaskbarCreated". It is never shown, and as a tool window it has no taskbar button and no
+	// place in Alt+Tab.
+	hwnd, _, err := pCreateWindowExW.Call(wsExToolWindow, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(className)),
+		wsPopup, 0, 0, 0, 0, 0, 0, hinst, 0)
 	if hwnd == 0 {
 		ready <- fmt.Errorf("CreateWindowEx: %v", err)
 		return
@@ -222,7 +245,7 @@ func (t *icon) loop(ready chan<- error) {
 	current = t
 	tb, _, _ := pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("TaskbarCreated"))))
 	t.taskbarMsg = uint32(tb)
-	t.hIcon = loadIcon(smCxSmIcon, 16)
+	t.hIcon = loadIcon(smCxSmIcon, 16, t.drawn)
 	if !t.add() {
 		pDestroyWindow.Call(hwnd)
 		current = nil
@@ -245,13 +268,13 @@ func (t *icon) loop(ready chan<- error) {
 	}
 }
 
-// loadIcon makes an icon from the embedded .ico at the size a system metric asks for.
-func loadIcon(metric uintptr, fallback uintptr) uintptr {
+// loadIcon makes an icon from the embedded .ico, in an accent, at the size a system metric asks for.
+func loadIcon(metric uintptr, fallback uintptr, accent string) uintptr {
 	want, _, _ := pGetSystemMetrics.Call(metric)
 	if want == 0 {
 		want = fallback
 	}
-	data, _, err := iconEntry(iconFile, int(want))
+	data, err := iconData(iconFile, int(want), accent)
 	if err != nil {
 		return 0
 	}
@@ -272,12 +295,10 @@ func (t *icon) createTaskbarWindow(hinst uintptr) {
 		return // the tray icon still works
 	}
 	t.win = w
-	t.bigIcon = loadIcon(smCxIcon, 32)
+	t.bigIcon = loadIcon(smCxIcon, 32, t.drawn)
 	pSendMessageW.Call(w, wmSetIcon, iconBig, t.bigIcon)
 	pSendMessageW.Call(w, wmSetIcon, iconSmall, t.hIcon)
-	// Twice: the first ShowWindow of a process may use the shortcut's "Run" setting instead.
-	pShowWindow.Call(w, swShowMinNoActive)
-	pShowWindow.Call(w, swShowMinNoActive)
+	showTaskbarButton(w)
 }
 
 // title is the taskbar button's text: the tray tooltip ("Zero2Dev: 2 services running").
@@ -333,13 +354,11 @@ func (t *icon) add() bool {
 	t.mu.Lock()
 	utf16Into(d.szTip[:], t.tip)
 	t.mu.Unlock()
-	r, _, _ := pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(d)))
-	return r != 0
+	return shellNotify(nimAdd, d)
 }
 
 func (t *icon) remove() {
-	d := t.data()
-	pShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(d)))
+	shellNotify(nimDelete, t.data())
 	if t.win != 0 {
 		pDestroyWindow.Call(t.win)
 	}
@@ -365,9 +384,56 @@ func (t *icon) applyPending() {
 		utf16Into(d.szInfo[:], info[1])
 		d.dwInfoFlags = niifInfo
 	}
-	pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(d)))
+	shellNotify(nimModify, d)
 	if t.win != 0 && tip != "" {
 		pSetWindowTextW.Call(t.win, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(tip))))
+	}
+}
+
+// applyAccent repaints the tray icon and the taskbar button in the wanted accent. The old icons
+// are destroyed only after nothing shows them any more. Tray thread only.
+func (t *icon) applyAccent() {
+	t.mu.Lock()
+	accent := t.accent
+	t.mu.Unlock()
+	if accent == t.drawn {
+		return
+	}
+	small := loadIcon(smCxSmIcon, 16, accent)
+	if small == 0 {
+		return // keep the icons there are
+	}
+	old := []uintptr{t.hIcon}
+	t.hIcon, t.drawn = small, accent // add() uses these after an Explorer restart
+	d := t.data()
+	d.uFlags = nifIcon
+	d.hIcon = small
+	shellNotify(nimModify, d)
+	if t.win != 0 {
+		if big := loadIcon(smCxIcon, 32, accent); big != 0 {
+			old = append(old, t.bigIcon)
+			t.bigIcon = big
+			pSendMessageW.Call(t.win, wmSetIcon, iconBig, big)
+		}
+		pSendMessageW.Call(t.win, wmSetIcon, iconSmall, small)
+	}
+	for _, h := range old {
+		if h != 0 {
+			pDestroyIcon.Call(h)
+		}
+	}
+}
+
+func (t *icon) SetAccent(accent string) {
+	accent = normalizeAccent(accent)
+	t.mu.Lock()
+	changed := t.accent != accent && !t.closed
+	if changed {
+		t.accent = accent
+	}
+	t.mu.Unlock()
+	if changed {
+		pPostMessageW.Call(t.hwnd, wmRecolor, 0, 0)
 	}
 }
 
@@ -400,7 +466,7 @@ func (t *icon) Close() {
 	}
 	t.closed = true
 	t.mu.Unlock()
-	pPostMessageW.Call(t.hwnd, wmClose, 0, 0)
+	pPostMessageW.Call(t.hwnd, wmRemove, 0, 0)
 	<-t.done
 }
 
@@ -474,9 +540,15 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	case wmModify:
 		t.applyPending()
 		return 0
-	case wmClose:
+	case wmRecolor:
+		t.applyAccent()
+		return 0
+	case wmRemove:
 		t.remove()
 		pDestroyWindow.Call(hwnd)
+		return 0
+	case wmClose: // from outside, such as taskkill: quit, do not just lose the icon
+		t.run(cmdQuit)
 		return 0
 	case wmDestroy:
 		current = nil

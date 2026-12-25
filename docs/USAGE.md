@@ -110,6 +110,7 @@ You can install **as many versions as you like at the same time**, for example P
 
    ![The PHP row with two versions installed](screenshots/15-php-two-versions.png)
 
+
    ![After Make default: PHP 8.4.1 is the default](screenshots/16-php-default-changed.png)
 
 5. **Update.** A newer version of a line you have (8.3.13 for 8.3.12) shows as **Update to 8.3.13** in its row. **Update all** appears above the list when at least two verified updates are available and not already installing. Start unverified updates from their own rows. The new version is installed beside the old one, and nothing is switched or removed by itself. The row then says what is left, one step at a time:

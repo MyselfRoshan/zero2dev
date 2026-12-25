@@ -22,6 +22,9 @@ type Menu struct {
 	OnQuit     func() // "Quit Zero2Dev"
 	FolderText string // menu text for OnFolder ("Open data folder")
 
+	// Accent is the dashboard's accent colour (#rrggbb) the icon starts in; empty means the default.
+	Accent string
+
 	// Taskbar also shows a taskbar button, so Windows marks Zero2Dev as running (the line
 	// under its icon). Clicking it calls OnOpen; closing it calls OnQuit.
 	Taskbar bool
@@ -33,6 +36,8 @@ type Icon interface {
 	SetTooltip(text string)
 	// Notify shows a balloon (Windows toast) next to the icon.
 	Notify(title, text string)
+	// SetAccent repaints the icon in an accent colour (#rrggbb).
+	SetAccent(accent string)
 	// Close removes the icon. Safe to call more than once.
 	Close()
 }
