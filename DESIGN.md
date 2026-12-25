@@ -118,7 +118,7 @@ Zero2Dev is a local tool for developers who may be new to it. Screens favour pla
 
 ## Brand
 
-The masters are the SVGs in [docs/brand](docs/brand): the mark (full colour, one colour, and a small cut without nodes for 16–32 px), the app icon on navy, and the lockups for dark, light and one colour. The colours are navy `#101828`, blue `#3678F6` and teal `#35D5D0`. The wordmark is Montserrat Bold, narrowed and turned into paths.
+The masters are the SVGs in [docs/brand](docs/brand): the mark (full colour, one colour, and a small cut without nodes for 16–32 px), the app icon on navy, and the lockups for dark, light and one colour. The colours are navy `#101828`, blue `#3678F6` and teal `#35D5D0`; in the lockup for dark backgrounds the "2" is the brighter `#00E0B8`. The wordmark is Montserrat Bold, narrowed and turned into paths.
 
 - In the dashboard use `ui/Logo.svelte`. **The logo follows the accent:** the mark and the browser tab icon run from `--logo-from` to `--logo-to` (`logoColors` in `theme.ts`), the wordmark takes the text colour, and its "2" takes `--brand-two`. With the default accent they are the sheet's blue and teal.
 - **The tray icon follows the accent too** (`internal/tray/accent.go` repeats `logoColors`; change both together). Only the flat 16–32 px entries can be repainted, so with another accent the taskbar button's larger icon is the 32 px one scaled up.

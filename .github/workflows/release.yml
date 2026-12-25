@@ -101,6 +101,8 @@ jobs:
           NAME="zero2dev_${VERSION}_windows_amd64"
           cp stage/zero2dev.exe "${NAME}.exe"
           cp ../README.md ../LICENSE ../CHANGELOG.md stage/
+          # the zip has no docs folder, so the logo heading of the README becomes text
+          sed -i '1s/.*/# Zero2Dev/' stage/README.md
           (cd stage && zip -q -9 "../${NAME}.zip" zero2dev.exe README.md LICENSE CHANGELOG.md)
           # `<sha256>  <file>` lines: the format `sha256sum -c` and Get-FileHash users expect,
           # and the same format Zero2Dev's own installer reads.
