@@ -6,6 +6,14 @@
 // runs in a job that Windows closes when the daemon is gone).
 //
 // The connector (connector.go) runs the user's own Cloudflare tunnel, for fixed addresses on their domain.
+// Package tunnel makes sites reachable from outside this PC with cloudflared, in two ways.
+//
+// A share is for a few hours: it starts cloudflared (a Cloudflare "quick tunnel", no account) in front of the
+// site server and reports the https://....trycloudflare.com address it prints. A share is not stored: it ends
+// after the hours chosen, when the site is switched off or deleted, on Stop, and with the daemon (the program
+// runs in a job that Windows closes when the daemon is gone).
+//
+// The connector (connector.go) runs the user's own Cloudflare tunnel, for fixed addresses on their domain.
 package tunnel
 
 import (
@@ -23,6 +31,7 @@ import (
 	"time"
 
 	"zero2dev/internal/apperr"
+	"zero2dev/internal/cloudflare"
 	"zero2dev/internal/fsutil"
 	"zero2dev/internal/model"
 	"zero2dev/internal/store"
@@ -89,10 +98,23 @@ func Address(line string) string { return addressRE.FindString(line) }
 // the user profile, and the routes in such a file would replace --url: the share would publish something else.
 func Args(site model.Site, st model.Settings, config string) []string {
 	base := []string{"tunnel", "--no-autoupdate", "--config", config}
+//
+// config is Zero2Dev's own file (WriteConfig). Without --config cloudflared reads .cloudflared\config.yml in
+// the user profile, and the routes in such a file would replace --url: the share would publish something else.
+func Args(site model.Site, st model.Settings, config string) []string {
+	base := []string{"tunnel", "--no-autoupdate", "--config", config}
 	if site.HTTPS {
 		return append(base, "--url", "https://127.0.0.1:"+strconv.Itoa(st.ProxyHTTPSPort), "--no-tls-verify", "--origin-server-name", site.Domain, "--http-host-header", site.Domain)
 	}
 	return append(base, "--url", "http://127.0.0.1:"+strconv.Itoa(st.ProxyHTTPPort), "--http-host-header", site.Domain)
+}
+
+// WriteConfig writes the configuration file every cloudflared of this daemon is started with, and returns its
+// path. It holds no routes: what is published comes from the command line or from the tunnel's own settings.
+func WriteConfig(home string) (string, error) {
+	p := filepath.Join(home, "cloudflared", "zero2dev.yml")
+	body := "# Written by Zero2Dev, so that no configuration file of the user profile is used.\nno-autoupdate: true\n"
+	return p, fsutil.WriteFileAtomic(p, []byte(body), 0o644)
 }
 
 // WriteConfig writes the configuration file every cloudflared of this daemon is started with, and returns its
@@ -148,10 +170,14 @@ type Manager struct {
 	Now               func() time.Time
 	After             func(d time.Duration, f func()) (stop func() bool)
 	URLWait           time.Duration
+	// Sites sets the public addresses of sites. Cloudflare makes the API client of a token (nil: cloudflare.New).
+	Sites      Sites
+	Cloudflare func(token string) *cloudflare.Client
 
 	mu    sync.Mutex
 	items map[string]*item
 	conn  connector
+	api   apiSide
 	logMu sync.Mutex
 }
 
@@ -200,7 +226,9 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	}
 	if !site.Enabled {
 		return Tunnel{}, apperr.Conflict("Start the site first: a stopped site cannot be shared")
+		return Tunnel{}, apperr.Conflict("Start the site first: a stopped site cannot be shared")
 	}
+	bin := cloudflared(d)
 	bin := cloudflared(d)
 	if bin == "" {
 		return Tunnel{}, apperr.Conflict("Install cloudflared on the Runtimes page first")
@@ -225,8 +253,13 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	if err != nil {
 		return Tunnel{}, apperr.Internal("cannot write %s: %v", config, err)
 	}
+	config, err := WriteConfig(m.home)
+	if err != nil {
+		return Tunnel{}, apperr.Internal("cannot write %s: %v", config, err)
+	}
 	now := m.Now()
 	it := &item{t: Tunnel{SiteID: siteID, Domain: site.Domain, State: StateStarting, Hours: hours, StartedAt: now, EndsAt: now.Add(time.Duration(hours) * time.Hour)}}
+	proc, err := m.Run(bin, Args(*site, d.Settings, config), nil, dir, func(line string) { m.onLine(it, line) })
 	proc, err := m.Run(bin, Args(*site, d.Settings, config), nil, dir, func(line string) { m.onLine(it, line) })
 	if err != nil {
 		return Tunnel{}, apperr.Conflict("cloudflared could not be started: %v", err)
@@ -249,6 +282,19 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	go m.watch(it)
 	m.changed()
 	return t, nil
+}
+
+// cloudflared is the program to run: the default cloudflared runtime that is there, else any ("" when none).
+func cloudflared(d store.Data) string {
+	bin := ""
+	for _, r := range d.Runtimes {
+		if r.Kind == "cloudflared" && r.Binary != "" {
+			if _, err := os.Stat(r.Binary); err == nil && (bin == "" || r.Default) {
+				bin = r.Binary
+			}
+		}
+	}
+	return bin
 }
 
 // cloudflared is the program to run: the default cloudflared runtime that is there, else any ("" when none).
@@ -377,6 +423,8 @@ func lastN(l []string, n int) []string {
 
 // log keeps cloudflared's output in <data>\logs\cloudflared.log. A share prints no secrets (its address is public
 // by design); the connector takes its token out of every line first.
+// log keeps cloudflared's output in <data>\logs\cloudflared.log. A share prints no secrets (its address is public
+// by design); the connector takes its token out of every line first.
 func (m *Manager) log(domain, line string) {
 	m.logMu.Lock()
 	defer m.logMu.Unlock()
@@ -428,7 +476,12 @@ func (m *Manager) Stop(siteID string) error {
 }
 
 // StopAll ends every share and the connector (the daemon is stopping).
+// StopAll ends every share and the connector (the daemon is stopping).
 func (m *Manager) StopAll() {
+	m.mu.Lock()
+	m.api.closed = true // no more work with Cloudflare, and nothing of it starts the connector again
+	m.cancelSyncLocked()
+	m.mu.Unlock()
 	m.Disconnect()
 	m.mu.Lock()
 	items := m.items
@@ -448,8 +501,10 @@ func (m *Manager) StopAll() {
 	}
 }
 
-// Reconcile ends the tunnels whose site was switched off or deleted (called after every site change).
+// Reconcile ends the tunnels whose site was switched off or deleted, and in api mode brings Cloudflare up to the
+// sites' addresses and the http port (called after every site and site server change).
 func (m *Manager) Reconcile() {
+	defer m.checkSync()
 	d := m.st.Snapshot()
 	on := map[string]bool{}
 	for _, s := range d.Sites {

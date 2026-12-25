@@ -17,6 +17,9 @@
     /** Open at one part: the hosts file ("Add the line"), the user's own domain (Share, "My domain"), or the site
      *  server under Advanced ("use nginx instead"). */
     part?: "hosts" | "server" | "domain";
+    /** Open at one part: the hosts file ("Add the line"), the user's own domain (Share, "My domain"), or the site
+     *  server under Advanced ("use nginx instead"). */
+    part?: "hosts" | "server" | "domain";
   };
   let { onclose, part }: Props = $props();
 
@@ -28,8 +31,10 @@
     const el = part === "hosts" ? hostsPart : part === "server" ? serverPart : part === "domain" ? domainPart : undefined;
     if (!el) return;
     el.scrollIntoView({ block: "start" });
-    // never on a button that removes something
-    el.querySelector<HTMLElement>('input[type="password"], button:not(:disabled, .danger), input:checked, input[type="checkbox"]')?.focus({ preventScroll: true });
+    // where a token is asked for, that field comes first: the choice of the way above it has the usual answer.
+    // Never on a button that removes something.
+    const first = el.querySelector<HTMLElement>('input[type="password"]') ?? el.querySelector<HTMLElement>('button:not(:disabled, .danger), input:checked, input[type="checkbox"]');
+    first?.focus({ preventScroll: true });
   });
 
   let style = $state<PortStyle>("default");
@@ -59,18 +64,6 @@
   });
 
   const ending = $derived(endingPick === "other" ? otherEnding.trim().replace(/^\./, "").toLowerCase() : endingPick);
-  // The hosts file acts at once. With nothing else changed there is nothing to save or to cancel.
-  const changed = $derived.by(() => {
-    const s = app.settings;
-    if (!s || !filled) return false;
-    return (
-      ending !== defaultEnding(s.domainSuffix) ||
-      parsePort(httpPort) !== s.proxyHttpPort ||
-      parsePort(httpsPort) !== s.proxyHttpsPort ||
-      server !== siteServer(s) ||
-      trustCA !== (s.trustLocalCA ?? false)
-    );
-  });
   // The hosts file acts at once. With nothing else changed there is nothing to save or to cancel.
   const changed = $derived.by(() => {
     const s = app.settings;
@@ -123,7 +116,6 @@
   }
 
   // ---- the hosts file: acts at once, not with Save ----
-  let hosts = $state<HostsStatus | null>(app.hosts);
   let hosts = $state<HostsStatus | null>(app.hosts);
   let hostsBusy = $state(false);
   let hostsError = $state("");
@@ -263,7 +255,6 @@
     </fieldset>
 
     <fieldset class="part" bind:this={hostsPart} data-testid="hosts-card">
-    <fieldset class="part" bind:this={hostsPart} data-testid="hosts-card">
       <legend>Domains outside .localhost</legend>
       {#if hosts && !hosts.supported}
         <p class="muted small">The hosts file can only be changed on Windows.</p>
@@ -298,6 +289,14 @@
       </details>
     </fieldset>
 
+    {#if app.connector}
+      <fieldset class="part" bind:this={domainPart} data-later data-testid="domain-card">
+        <legend>Your domain (Cloudflare)</legend>
+        <DomainConnector connector={app.connector} />
+      </fieldset>
+    {/if}
+
+    <details class="more part" open={part === "server"} bind:this={serverPart} data-testid="address-advanced">
     {#if app.connector}
       <fieldset class="part" bind:this={domainPart} data-later data-testid="domain-card">
         <legend>Your domain (Cloudflare)</legend>
@@ -357,8 +356,6 @@
     </details>
   </form>
   {#snippet footer()}
-    <button class="btn" type="button" onclick={onclose}>{changed ? "Cancel" : "Close"}</button>
-    <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked || !changed} title={blocked ? "Ports 80 and 443 cannot be used yet" : changed ? undefined : "Nothing has changed"}>Save</button>
     <button class="btn" type="button" onclick={onclose}>{changed ? "Cancel" : "Close"}</button>
     <button class="btn primary" type="submit" form="address-form" disabled={saving || blocked || !changed} title={blocked ? "Ports 80 and 443 cannot be used yet" : changed ? undefined : "Nothing has changed"}>Save</button>
   {/snippet}
@@ -421,9 +418,6 @@
   .row:has(> .opt) {
     align-items: stretch;
   }
-  .row:has(> .opt) {
-    align-items: stretch;
-  }
   .row > .opt.grow {
     flex: 1 1 140px;
   }
@@ -439,10 +433,6 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
-  }
-  .portlist li > :global(svg) {
-    flex: none;
-    margin-top: 4px;
   }
   .portlist li > :global(svg) {
     flex: none;

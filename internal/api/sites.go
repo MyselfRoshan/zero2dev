@@ -49,7 +49,11 @@ func (s *Server) setSitePublic(w http.ResponseWriter, r *http.Request) error {
 	if in.Hostname == nil {
 		return apperr.BadRequest("hostname is required")
 	}
-	v, err := s.Sites.SetPublicHostname(r.PathValue("id"), *in.Hostname)
+	set := s.Sites.SetPublicHostname
+	if s.Tunnels != nil && s.Tunnels.Sites != nil {
+		set = s.Tunnels.SetPublic // with an API token it does the Cloudflare side first
+	}
+	v, err := set(r.PathValue("id"), *in.Hostname)
 	if err != nil {
 		return err
 	}

@@ -2,20 +2,20 @@
 //   node mock/server.mjs                 -> http://127.0.0.1:7000  (token: devtoken)
 //   MOCK_PORT=7100 MOCK_EMPTY=1 node ... -> different port, no seed data
 // Host/Origin are NOT enforced. If ../internal/webui/dist exists it is served at / (same origin).
-import http from "node:http";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
-import { PHP_EXTENSIONS, PROFILES, preview, profileOf, validateSettings } from "./kinds.mjs";
 import * as databasesFeature from "./features/databases.mjs";
-import * as snapshotsFeature from "./features/snapshots.mjs";
-import * as migrationsFeature from "./features/migrations.mjs";
-import * as tasksFeature from "./features/tasks.mjs";
 import * as detectFeature from "./features/detect.mjs";
 import * as frameworksFeature from "./features/frameworks.mjs";
+import * as migrationsFeature from "./features/migrations.mjs";
 import * as newProjectFeature from "./features/newproject.mjs";
 import * as projectFileFeature from "./features/projectfile.mjs";
+import * as snapshotsFeature from "./features/snapshots.mjs";
+import * as tasksFeature from "./features/tasks.mjs";
+import { PHP_EXTENSIONS, PROFILES, preview, profileOf, validateSettings } from "./kinds.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 7000);
 const TOKEN = process.env.MOCK_TOKEN || "devtoken";
@@ -34,8 +34,9 @@ const state = {
   runtimes: [],
   sites: [],
   tunnels: [],
-  // The user's own tunnel (GET /api/tunnel). The token is kept and never sent back.
-  connector: { token: "", keepOn: false, state: "off", error: "" },
+  // The user's own tunnel (GET /api/tunnel). The tokens are kept and never sent back. With an API token, `made` says
+  // whether there is a tunnel of Zero2Dev's own, and `records` which sites it made a DNS record for.
+  connector: { token: "", apiToken: "", made: false, records: new Set(), keepOn: false, state: "off", error: "" },
   projects: [],
   settings: {
     apiPort: PORT,
@@ -436,9 +437,14 @@ function dropTunnel(siteId) {
   state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
   if (state.tunnels.length !== before) emit("tunnel.changed");
 }
+/** The domains the mock's Cloudflare account has. */
+const ZONES = ["example.com", "example.org"];
+const hasTunnelToken = () => (state.connector.apiToken ? state.connector.made : !!state.connector.token);
 const connectorView = () => ({
   state: state.connector.state,
-  hasToken: !!state.connector.token,
+  mode: state.connector.apiToken ? "api" : "token",
+  hasToken: hasTunnelToken(),
+  hasApiToken: !!state.connector.apiToken,
   keepOn: state.connector.keepOn,
   error: state.connector.error,
   service: `http://127.0.0.1:${state.settings.proxyHttpPort}`,
@@ -461,6 +467,8 @@ function sitesChanged() {
   state.tunnels = state.tunnels.filter((t) => state.sites.some((s) => s.id === t.siteId && s.enabled));
   if (state.tunnels.length !== before) emit("tunnel.changed");
   emit("sites.changed");
+  // the lines follow the sites, and are written after that event
+  if (state.settings.hostsEnabled) setTimeout(() => emit("hosts.changed"), 20);
   // the lines follow the sites, and are written after that event
   if (state.settings.hostsEnabled) setTimeout(() => emit("hosts.changed"), 20);
 }
@@ -949,6 +957,7 @@ function addRuntime(rt) {
 //  - installing node-20.18.0 fails while downloading (blocked network)
 //  - importing a file whose path contains "locked" fails at Registering (antivirus)
 const installing = new Map(); // catalog id -> its last job
+const installing = new Map(); // catalog id -> its last job
 function runInstall(entry, opts = {}) {
   const isImport = !!opts.filePath;
   let failAt = null;
@@ -977,6 +986,7 @@ function runInstall(entry, opts = {}) {
     runtimeId: "",
   };
   jobs.set(job.id, job);
+  installing.set(entry.id, job);
   installing.set(entry.id, job);
   const steps = [
     [isImport ? "Importing" : "Downloading", 0, 70],
@@ -1558,6 +1568,8 @@ async function api(req, res, url) {
       return R(fail, 409, "conflict", `${entry.name} is already installed`);
     const now = installing.get(entry.id);
     if (now?.state === "running") return R(fail, 409, "conflict", `${entry.id} is already being installed (${now.id})`);
+    const now = installing.get(entry.id);
+    if (now?.state === "running") return R(fail, 409, "conflict", `${entry.id} is already being installed (${now.id})`);
     return false;
   };
   if (m === "GET" && p === "/api/catalog/status") return send(res, 200, { checkedAt, sources: sourceStatus });
@@ -1611,6 +1623,14 @@ async function api(req, res, url) {
     if (!rt) return fail(res, 404, "not_found", `runtime ${m2[1]} not found`);
     const user = state.services.find((s) => s.runtimeId === rt.id);
     if (user) return fail(res, 409, "conflict", `runtime is used by service ${user.name}`);
+    // like a tunnel started in a terminal: an installed cloudflared is running until it is stopped with the removal
+    if (rt.kind === "cloudflared" && rt.source === "installed" && url.searchParams.get("stopProcesses") !== "1")
+      return fail(
+        res,
+        409,
+        "in_use",
+        `${rt.name} is in use: cloudflared.exe (process 14712) is running from its folder`,
+      );
     // like a tunnel started in a terminal: an installed cloudflared is running until it is stopped with the removal
     if (rt.kind === "cloudflared" && rt.source === "installed" && url.searchParams.get("stopProcesses") !== "1")
       return fail(
@@ -1689,6 +1709,12 @@ async function api(req, res, url) {
     const at = state.sites.find((s) => s.publicHostname === b.domain);
     return at ? `domain ${b.domain} is already the public address of site "${at.name}"` : null;
   };
+  const domainTaken = (b, self) => {
+    if (state.sites.some((s) => s !== self && s.domain === b.domain))
+      return `domain ${b.domain} is already used by another site`;
+    const at = state.sites.find((s) => s.publicHostname === b.domain);
+    return at ? `domain ${b.domain} is already the public address of site "${at.name}"` : null;
+  };
   // Sharing a site through a Cloudflare quick tunnel, like internal/tunnel: it needs cloudflared and an enabled site
   // (and the running site server), starts without an address and gets one a moment later; it ends
   // after its duration, on Stop, or when the site goes off or is deleted.
@@ -1705,6 +1731,7 @@ async function api(req, res, url) {
       const hours = Number(body?.hours ?? 4) || 4;
       if (hours < 1 || hours > 8) return fail(res, 400, "bad_request", "hours must be from 1 to 8");
       if (!site) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
+      if (!site.enabled) return fail(res, 409, "conflict", "Start the site first: a stopped site cannot be shared");
       if (!site.enabled) return fail(res, 409, "conflict", "Start the site first: a stopped site cannot be shared");
       if (!state.runtimes.some((r) => r.kind === "cloudflared"))
         return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
@@ -1787,8 +1814,64 @@ async function api(req, res, url) {
     setConnector(false);
     return send(res, 200, connectorView());
   }
+  if (p === "/api/tunnel/api-token" && m === "PUT") {
+    const token = String(body?.token ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{30,}$/.test(token) || token.startsWith("refused"))
+      return fail(res, 400, "bad_request", "Cloudflare refused this API token. Copy it again, or make a new one.");
+    if (token.startsWith("nozone"))
+      return fail(
+        res,
+        409,
+        "conflict",
+        "This token can see no domain. Give it Zone: Read and DNS: Edit for your domain.",
+      );
+    if (token.startsWith("notunnel"))
+      return fail(res, 409, "conflict", "This token may not manage tunnels. Give it Account: Cloudflare Tunnel: Edit.");
+    // Replacing one API token with another keeps the tunnel; "other..." sees another account than the tunnel's.
+    const replacing = !!state.connector.apiToken;
+    if (replacing && state.connector.made && token.startsWith("other"))
+      return fail(
+        res,
+        409,
+        "conflict",
+        "This token sees no domain of the account that has Zero2Dev's tunnel. Make it for that account, or remove the present API token first.",
+      );
+    state.connector.apiToken = token;
+    if (replacing) emit("tunnel.changed");
+    else {
+      state.connector.made = false;
+      state.connector.records.clear();
+      setConnector(false);
+    }
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/api-token" && m === "DELETE") {
+    const forget = url.searchParams.get("forget") === "true";
+    if (!forget) {
+      await sleep(300);
+      if (state.connector.apiToken.startsWith("stuck"))
+        return fail(res, 502, "upstream", "Cloudflare: Authentication error");
+      for (const s of state.sites) if (state.connector.records.has(s.id)) delete s.publicHostname;
+    }
+    state.connector.apiToken = "";
+    state.connector.made = false;
+    state.connector.records.clear();
+    setConnector(false);
+    sitesChanged();
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/zones" && m === "GET") {
+    if (!state.connector.apiToken) return fail(res, 409, "conflict", "Save your Cloudflare API token first");
+    return send(
+      res,
+      200,
+      ZONES.map((name) => ({ name })),
+    );
+  }
   if (p === "/api/tunnel/start" && m === "POST") {
-    if (!state.connector.token) return fail(res, 409, "conflict", "Paste your tunnel token first");
+    if (state.connector.apiToken && !state.connector.made)
+      return fail(res, 409, "conflict", "Give a site a public address first: Zero2Dev makes the tunnel with it");
+    if (!hasTunnelToken()) return fail(res, 409, "conflict", "Paste your tunnel token first");
     if (!state.runtimes.some((r) => r.kind === "cloudflared"))
       return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
     if (state.connector.state === "off" || state.connector.state === "failed") setConnector(true);
@@ -1806,8 +1889,12 @@ async function api(req, res, url) {
       .toLowerCase()
       .replace(/^https?:\/\//, "")
       .replace(/\/$/, "");
-    if (!name) delete s.publicHostname;
-    else {
+    const auto = !!state.connector.apiToken;
+    if (!name) {
+      if (auto) await sleep(600);
+      delete s.publicHostname;
+      state.connector.records.delete(s.id);
+    } else {
       if (!domainOk(name) || name.endsWith(".localhost"))
         return fail(res, 400, "bad_request", `"${name}" is not a host name such as shop.example.com`);
       // The site server could not tell the two apart, and the app must hear http for one and https for the other.
@@ -1822,6 +1909,22 @@ async function api(req, res, url) {
       if (local) return fail(res, 409, "conflict", `${name} is already the domain of site "${local.name}"`);
       const taken = state.sites.find((o) => o !== s && o.publicHostname === name);
       if (taken) return fail(res, 409, "conflict", `${name} is already the public address of site "${taken.name}"`);
+      if (auto) {
+        if (!ZONES.some((z) => name === z || name.endsWith(`.${z}`)))
+          return fail(res, 409, "conflict", `${name} is not on a domain this API token can manage`);
+        await sleep(600);
+        if (name.startsWith("taken-record."))
+          return fail(
+            res,
+            409,
+            "conflict",
+            `${name} already has a DNS record in Cloudflare. Remove it there first, or pick another name.`,
+          );
+        if (name.startsWith("cf-down.")) return fail(res, 502, "upstream", "Cloudflare: internal server error");
+        state.connector.made = true;
+        state.connector.records.add(s.id);
+        if (state.connector.state === "off") setConnector(true);
+      }
       s.publicHostname = name;
     }
     sitesChanged();
@@ -1841,6 +1944,7 @@ async function api(req, res, url) {
     path: "C:\\Windows\\System32\\drivers\\etc\\hosts",
     wanted: hostsWanted(),
     entries: state.settings.hostsEnabled ? hostsWanted() : [],
+    own: [],
     own: [],
     backup: state.hostsBackup ? state.settings.homeDir + "\\config\\hosts.backup" : "",
   });
@@ -1891,6 +1995,8 @@ async function api(req, res, url) {
       if (err) return fail(res, 400, "bad_request", err);
       const taken = domainTaken(body, null);
       if (taken) return fail(res, 409, "conflict", taken);
+      const taken = domainTaken(body, null);
+      if (taken) return fail(res, 409, "conflict", taken);
       const s = {
         id: id("site"),
         name: body.name,
@@ -1920,6 +2026,8 @@ async function api(req, res, url) {
     if (m === "PUT") {
       const err = validateSite(body);
       if (err) return fail(res, 400, "bad_request", err);
+      const taken = domainTaken(body, s);
+      if (taken) return fail(res, 409, "conflict", taken);
       const taken = domainTaken(body, s);
       if (taken) return fail(res, 409, "conflict", taken);
       Object.assign(s, {

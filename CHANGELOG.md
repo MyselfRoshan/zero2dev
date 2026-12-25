@@ -47,12 +47,58 @@
 
 - **Fix:** a shared site could be replaced by other routes: without `--config`, cloudflared reads `.cloudflared\config.yml` in your user profile, and the routes in that file win over the address Zero2Dev passes. cloudflared now always gets Zero2Dev's own configuration file.
 
+### A dashboard you can work from
+
+- **Search or run a command (`Ctrl+K`)** on every page: open any page, project, service, site or runtime, and start, stop, restart, open or show the logs of anything by typing it (`stop shop`, `restart api`, `install php`). Only what can be done right now is offered.
+- **The dashboard is built around your projects.** Each project shows its services on a rail in the order they start, so you can watch the stack come up; one **Start** and **Stop** for all of it, and its addresses. Services outside a project are listed below. A project at rest is one line.
+- **Needs attention** at the top of the dashboard, only when something does: a failed or crashed service, or sites that cannot open because their web server is stopped or not installed, or because their domain has no line in the hosts file. Each has the button that fixes it.
+- **Recent activity** shows starts, stops, errors and tasks. A busy web server no longer pushes them away.
+- **A first screen that asks what you want to do:** start something new from a framework, run a project you have, set up a cloned repository, or look around.
+- **A menu in three parts:** your daily pages, **Set up** (Runtimes, Environment, Import from this PC), and Settings and Help. **New** in the top bar creates a service, site or project from any page, and the title shows the way back (`Services / Shop web`).
+- **The service page shows the output and the details side by side.** Before, the live output of a Node service began more than one and a half screens down. The details also link the sites, projects and services it belongs with, and paths and the command have a **Copy** button.
+- **The Projects page shows what is in each project**, with the same rail, instead of only counting it.
+- **Sites say whether they can be opened.** *enabled* only meant that the switch was on. The status is *Reachable*, or names what is in the way (*Shop web is stopped*, *Not in the hosts file*). Each row has one button: **Start** brings the site up, with the site server and the service behind it when needed, and **Stop** takes it offline and leaves services running. **Start all** and **Stop all** do the same for every site. In a new site, choosing the service fills in the name and the address.
+- **Shared sites show it everywhere:** the dashboard and the project say how long a public address still works. **Share** starts what is missing (the site server, or the service behind the site) without leaving the dialog, and can be reached from the search.
+- **Address settings open where you need them:** **Add the line** leads to the hosts-file part, **Use nginx instead** to the site server.
+- **Services**: search and filters once there are more than five, the project of each, and one line on what it is.
+- **Runtimes: one press installs, updates or opens.** The row itself has **Install 2.9.1**, **Update to 26.14.0** or **Open**, and shows the progress. Before, each of them was inside a row that had to be opened first. After an update the row says what is left: use the new version from now on, restart what still runs the old one, and remove it. Nothing is switched or removed by itself. What you have is on top, **Update all** starts two or more updates, and there is a search box. The grid view is gone.
+- **Help answers questions.** It begins with what needs attention on this PC and has a search over questions such as *A port is already in use* or *Use an address like shop.test*. An answer has a few steps, the lines to copy with your own folders already in them, and buttons that go to the place. `Ctrl+K` finds the answers too. **Copy details for a bug report** leaves out passwords, variables, folders and names.
+- **Logs**: **Errors** shows only the error output, matches of the filter are marked, long lines can stay on one line, and names line up.
+- **Create a project** and **Import project** keep the plan and the button that starts it in view while you fill in the form.
+- **Narrow windows:** the Services, Projects and Sites pages no longer scroll sideways with their buttons out of reach. Rows fold into blocks, down to 420 px.
+- **States by shape as well as colour:** a solid dot runs, a turning ring is starting or stopping, a diamond failed, a hollow ring is stopped, a half disc is a project that runs in part. Delete icons in lists are grey until you point at them.
+- **Fix:** the New service form stopped working for a Go service: **What will run** stayed at "Working it out..." because the daemon names `GOPATH` twice. The same could happen on every page that lists warnings or changes when two lines were equal.
+- **Fix:** closing a dialog lost the keyboard focus. It goes back to the button that opened the dialog, a form opens with its first field ready to type in, and a question starts on **Cancel**.
+- **Fix:** *failed* in the light theme, the Volcano accent on tinted backgrounds and error lines in the log in the dark theme were below the 4.5:1 contrast the design asks for. The theme tests now check text on every background it stands on.
+- **Fix:** **Runtimes** and **Create a project** had two scrollbars side by side, because labels for screen readers stretched the window.
+- **Fix:** a dashboard that was opened or loaded again while services were starting or stopping could keep an old state, such as *stopping* with its button greyed out, until the page was loaded once more. It mostly showed right after Zero2Dev started.
+- **Fix:** with the hosts-file lines turned on, a new `shop.test` site was told to turn them on until the page was loaded again. The event `hosts.changed` now also comes after a site change rewrote the lines or could not. A domain you already have in your hosts file yourself counts as well (`own` in `GET /api/hosts`).
+- **Fix:** the Environment page showed the choice of where `node`, `npm` and `npx` come from twice once Vite+ was installed, and offered it without Vite+: the old list was shown next to the new options.
+- **Fix:** **Address settings** offered **Cancel** after the hosts-file lines were turned on, although that acts at once. With nothing left to save it says **Close**.
+- **Fix:** deleting a service from its own page also showed an error that the service was not found.
+- **Fix:** the Rust and MySQL logos could not be seen in the dark theme.
+- **Fix:** a disabled Delete or Reset button looked as if it could be pressed.
+
+### A new logo
+
+- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard, the browser tab and the tray the logo takes the accent colour you chose; the program's file icon (`zero2dev.exe` in Explorer) stays blue and teal. The artwork is in `docs/brand`.
+- **Fix:** the tray icon did not come back after Windows Explorer restarted.
+
+### Removing a runtime that is in use
+
+- **Fix:** removing a runtime failed with a Windows *Access is denied* when a program was running from its folder, such as a `cloudflared tunnel` started in a Command Prompt, and could leave half of it behind. Zero2Dev now names the program and its process number and offers **Stop it and remove**. A running service or a shared site that uses the runtime is named instead, to stop first. API: `DELETE /api/runtimes/{id}?stopProcesses=1` and the error code `in_use`.
+
+### Safer sharing
+
+- **Fix:** a shared site could be replaced by other routes: without `--config`, cloudflared reads `.cloudflared\config.yml` in your user profile, and the routes in that file win over the address Zero2Dev passes. cloudflared now always gets Zero2Dev's own configuration file.
+
 ### Simpler site addresses
 
 - **The site form asks for the address in two parts**, the name and an ending from a list, and shows the address the site will open at with what the ending needs (nothing, a hosts-file line, HTTPS). Pasting `shop.test` into the name splits it. The **New project** form uses the same field.
 - **Any ending works.** `shop.test` could not be created from the form before, although the daemon took it. An ending that real websites use gets a warning.
 - **Address settings are on the Sites page**, in one dialog: how addresses look (without a port number, with one, or your own ports), the ending for new sites, the hosts file, and folded under **Advanced** the site server and HTTPS. The Settings page links to it.
 - **The ending for new sites is one value.** Settings used to offer several "separated with spaces", which failed to save.
+- The **Enabled** checkbox is gone from the site form; the row's **Start** and **Stop** do that.
 - The **Enabled** checkbox is gone from the site form; the row's **Start** and **Stop** do that.
 
 ### Ports 80 and 443
@@ -62,6 +108,7 @@
 - **`GOBIN` on the Environment page.** A one-click variable for the default Go: the folder `go install` puts programs in (`data\go\path\bin`). A variable of the default Go named `GOPATH` or `GOCACHE` points into `data\go` the same way.
 - **The Command line section moved from Settings to the Environment page**, as the card **In one terminal, once** (the shims folder and the lines for Command Prompt and PowerShell).
 - **Where node, npm and npx come from sits on the Default versions row** of the Environment page (two options, shown once Vite+ is installed), not at the end of the list.
+- **A project's Stop stops its sites**, as Start started them. Before, the sites stayed on after the services stopped and answered with an error page. Stop is also offered when only sites are started.
 - **A project's Stop stops its sites**, as Start started them. Before, the sites stayed on after the services stopped and answered with an error page. Stop is also offered when only sites are started.
 - **Sites open without a port number.** A site on port 80 (http) or 443 (https) is shown and opened as `http://shop.localhost` / `https://shop.localhost`, not `...:80`.
 - **A service that cannot start because its port is taken says who holds it** ("port 3000 is already in use (held by Node.js, process 4321)").
@@ -73,12 +120,14 @@
 - **`shop.test` opens in your browser.** Sites, **Address settings**: turn it on and Zero2Dev keeps one `127.0.0.1` line per enabled site whose domain does not end in `.localhost` (those open by themselves) in the Windows hosts file, inside a block it marks itself. Nothing outside the block is touched; the file as it was is kept in `data\config\hosts.backup`.
 - **One Windows prompt, then none.** Changing that file needs administrator rights. Turning the setting on shows one Windows prompt that gives *your Windows user* permission to change this one file; after that Zero2Dev needs no administrator rights. **Undo** removes the lines and takes the permission back (a second prompt). If you say no at the prompt nothing changes.
 - **The lines follow your sites.** Add, rename, stop or delete a site and the block is rewritten; nothing is written when it would not change.
+- **The lines follow your sites.** Add, rename, stop or delete a site and the block is rewritten; nothing is written when it would not change.
 - The Sites page says, next to a site whose domain needs a line, that it opens only with one and where to turn it on.
 - API: `GET /api/hosts`, `POST /api/hosts/enable`, `POST /api/hosts/disable`, the event `hosts.changed` and the setting `hostsEnabled`; see `docs/API.md`, "Amendment: 0.0.7".
 
 ### Share a site
 
 - **Show a site to someone outside this PC.** **Share** on a site's row gives it a public `https://....trycloudflare.com` address for **1, 4 or 8 hours** (4 is the default). It is a Cloudflare *quick tunnel*: free, no account, and the address is different every time. A panel under the site shows the address with **Copy link** and how long is left, next to **Stop sharing**, which ends it at once; the site is tagged **shared**. The address is shown as a link only when this PC can look it up: a brand-new address takes a few seconds to be known, and opening it too early gives *Server Not Found*. Until then the panel says it is waiting, and it tells you when the network's DNS cannot find the address at all.
+- **It ends by itself.** After the hours you chose, when you stop the site or delete it, and when Zero2Dev quits: the tunnel program runs in a Windows job that closes with the daemon, so a shared site cannot stay public after Zero2Dev is gone.
 - **It ends by itself.** After the hours you chose, when you stop the site or delete it, and when Zero2Dev quits: the tunnel program runs in a Windows job that closes with the daemon, so a shared site cannot stay public after Zero2Dev is gone.
 - **cloudflared is a new tool on the Runtimes page** (Tools): one portable program of about 55 MB, checked with the SHA-256 GitHub publishes. It is only used when you press Share; nothing is installed in Windows.
 - The dialog says plainly that anyone with the address can open the site and what it serves or passes on, and it says when cloudflared is not installed or the site server is not running.
@@ -90,6 +139,13 @@
 - **One connection for all sites**, started and stopped from Zero2Dev, and started with it if you choose. It says when it is connected and why it is not, tries again by itself, and stops trying when Cloudflare refuses the token. The token stays in the data folder, is never shown again and never appears on a command line or in a log.
 - The site is served under that name while it is started, and apps are told the visitor uses HTTPS. A tunnel publishes every hostname you add to it in Cloudflare, so use one just for Zero2Dev, and close any other program that runs the same token.
 - API: `/api/tunnel`, `PUT /api/sites/{id}/public` and `publicHostname` on a site; see `docs/API.md`, "Amendment: 0.0.7".
+
+### Or let Zero2Dev set it up with a Cloudflare API token
+
+- **Nothing to do in Cloudflare's dashboard.** Save an API token (Cloudflare Tunnel: Edit, DNS: Edit, Zone: Read), then give a site a name on one of your domains: Zero2Dev makes the tunnel, the route and the DNS record, and starts the connection. Deleting the site or changing the http port is passed on to Cloudflare.
+- **Your own DNS records are never changed or deleted.** A name that already has a record pointing elsewhere is refused. Saving the token only reads; removing it deletes the tunnel and the records Zero2Dev made, and if Cloudflare cannot be reached you can forget the token without touching them.
+- The API token stays in the data folder, is never shown again and never appears in a log or an error message.
+- API: `PUT` and `DELETE /api/tunnel/api-token`, `GET /api/tunnel/zones`, and `mode` and `hasApiToken` on the connector.
 
 ## 0.0.6
 

@@ -23,6 +23,7 @@ import (
 
 	"zero2dev/internal/api"
 	"zero2dev/internal/catalog"
+	"zero2dev/internal/cloudflare"
 	"zero2dev/internal/config"
 	"zero2dev/internal/dbtools"
 	"zero2dev/internal/envreg"
@@ -133,6 +134,15 @@ func run() error {
 	// Sites can be shared for a few hours through cloudflared (Sites, Share), or answer public addresses through
 	// the user's own Cloudflare tunnel; every cloudflared ends with the daemon.
 	tunnels := tunnel.New(cfg.Home, st, hub)
+	tunnels.Sites = site
+	tunnels.Cloudflare = func(token string) *cloudflare.Client { // through the download proxy, like the downloads
+		c := cloudflare.New(token)
+		c.HTTP = installer.HTTPClient(st.Snapshot().Settings.DownloadProxy)
+		if tr, ok := c.HTTP.Transport.(*http.Transport); ok {
+			tr.IdleConnTimeout = 30 * time.Second // a client is made per change: its connections must end
+		}
+		return c
+	}
 	site.Tunnels = tunnels
 	go func() {
 		if err := hostsMgr.Sync(); err != nil {

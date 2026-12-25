@@ -114,6 +114,7 @@ func (m *Manager) Update(id string, in model.SiteInput) (model.SiteView, error) 
 		}
 		s.ID = id
 		s.PublicHostname = d.Sites[idx].PublicHostname // not part of the input
+		s.PublicHostname = d.Sites[idx].PublicHostname // not part of the input
 		d.Sites[idx] = s
 		site = s
 		return nil
@@ -148,34 +149,54 @@ func (m *Manager) SetEnabled(id string, on bool) (model.SiteView, error) {
 	return model.SiteView{Site: site, URL: URL(site, m.st.Snapshot().Settings)}, nil
 }
 
+// PlanPublicHostname checks a new public address of a site without storing it: name is the normalised address
+// ("" takes it away) and old the one the site has now. It answers the errors SetPublicHostname would.
+func (m *Manager) PlanPublicHostname(id, hostname string) (name, old string, err error) {
+	d := m.st.Snapshot()
+	idx, name, err := checkPublicHostname(d, id, hostname)
+	if err != nil {
+		return "", "", err
+	}
+	return name, d.Sites[idx].PublicHostname, nil
+}
+
+// checkPublicHostname finds the site and checks the address against the state d.
+func checkPublicHostname(d store.Data, id, hostname string) (idx int, name string, err error) {
+	idx = slices.IndexFunc(d.Sites, func(s model.Site) bool { return s.ID == id })
+	if idx < 0 {
+		return idx, "", apperr.NotFound("site %s not found", id)
+	}
+	if name, err = publicName(hostname); err != nil {
+		return idx, "", err
+	}
+	if name == "" || d.Sites[idx].PublicHostname == name {
+		return idx, name, nil
+	}
+	for _, o := range d.Sites {
+		switch {
+		case o.Domain == name && o.ID == id:
+			// The site server cannot tell the two apart, and the app must hear http here and https there.
+			return idx, "", apperr.Conflict("%s is already the local domain of this site: give the site another domain first", name)
+		case o.Domain == name:
+			return idx, "", apperr.Conflict("%s is already the domain of site %q", name, o.Name)
+		case o.PublicHostname == name && o.ID != id:
+			return idx, "", apperr.Conflict("%s is already the public address of site %q", name, o.Name)
+		}
+	}
+	return idx, name, nil
+}
+
 // SetPublicHostname gives a site its public address, or takes it away (""). A pasted https://name/ is accepted.
 func (m *Manager) SetPublicHostname(id, hostname string) (model.SiteView, error) {
 	var site model.Site
 	err := m.st.Update(func(d *store.Data) error {
-		idx := slices.IndexFunc(d.Sites, func(s model.Site) bool { return s.ID == id })
-		if idx < 0 {
-			return apperr.NotFound("site %s not found", id)
-		}
-		name, err := publicName(hostname)
+		idx, name, err := checkPublicHostname(*d, id, hostname)
 		if err != nil {
 			return err
 		}
 		site = d.Sites[idx]
 		if site.PublicHostname == name {
 			return errNoChange
-		}
-		if name != "" {
-			for _, o := range d.Sites {
-				switch {
-				case o.Domain == name && o.ID == id:
-					// The site server cannot tell the two apart, and the app must hear http here and https there.
-					return apperr.Conflict("%s is already the local domain of this site: give the site another domain first", name)
-				case o.Domain == name:
-					return apperr.Conflict("%s is already the domain of site %q", name, o.Name)
-				case o.PublicHostname == name && o.ID != id:
-					return apperr.Conflict("%s is already the public address of site %q", name, o.Name)
-				}
-			}
 		}
 		d.Sites[idx].PublicHostname = name
 		site = d.Sites[idx]
@@ -418,6 +439,7 @@ func unsafeForCaddy(p string) bool {
 
 // CheckDomain checks a (lower case) site domain: a valid host name with any ending, that no other site than
 // selfID uses and that is no site's public address (that of selfID included). Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
+// selfID uses and that is no site's public address (that of selfID included). Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
 // that need the hosts file or that hide a real website. Browsers treat decimal and hexadecimal last labels
 // as IPv4, so those endings are refused.
 func CheckDomain(domain, selfID string, d store.Data) error {
@@ -430,6 +452,9 @@ func CheckDomain(domain, selfID string, d store.Data) error {
 	for _, o := range d.Sites {
 		if o.Domain == domain && o.ID != selfID {
 			return apperr.Conflict("domain %s is already used by site %q", domain, o.Name)
+		}
+		if o.PublicHostname == domain {
+			return apperr.Conflict("domain %s is already the public address of site %q", domain, o.Name)
 		}
 		if o.PublicHostname == domain {
 			return apperr.Conflict("domain %s is already the public address of site %q", domain, o.Name)

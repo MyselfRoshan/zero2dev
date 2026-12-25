@@ -1,12 +1,15 @@
 <script lang="ts">
-  // "Your domain (Cloudflare)" in Address settings: the tunnel token, and the connector that runs with it.
-  // Everything here acts at once, not with the dialog's Save.
-  import { removeTunnelToken, saveTunnelToken, setConnectorKeepOn, startConnector, stopConnector } from "../lib/actions";
-  import { lists } from "../lib/store.svelte";
-  import { connectorBadge, connectorRuns } from "../lib/tunnel";
-  import type { TunnelConnector } from "../lib/types";
-  import ConfirmDialog from "./ConfirmDialog.svelte";
-  import Icon from "./Icon.svelte";
+  // "Your domain (Cloudflare)" in Address settings: the connector, and the two ways to set it up, with an API token
+  // (ApiTokenPanel.svelte) or with the token of a tunnel made by hand. Everything here acts at once, not with the
+  // dialog's Save.
+  import { untrack } from "svelte"
+  import { removeTunnelToken, saveTunnelToken, setConnectorKeepOn, startConnector, stopConnector } from "../lib/actions"
+  import { lists } from "../lib/store.svelte"
+  import { connectorBadge, connectorRuns } from "../lib/tunnel"
+  import type { TunnelConnector } from "../lib/types"
+  import ApiTokenPanel from "./ApiTokenPanel.svelte"
+  import ConfirmDialog from "./ConfirmDialog.svelte"
+  import Icon from "./Icon.svelte"
 
   let { connector: c }: { connector: TunnelConnector } = $props();
 
@@ -16,6 +19,8 @@
   let error = $state("");
   let busy = $state(false);
   let removing = $state(false);
+  // Which way is shown; someone who pasted a tunnel token is on that one.
+  let way = $state<"api" | "token">(untrack(() => (c.mode !== "api" && c.hasToken ? "token" : "api")));
 
   async function run(action: () => Promise<void>) {
     busy = true;
@@ -40,22 +45,14 @@
   }
 </script>
 
-{#if !c.hasToken}
+{#if !c.hasToken && !c.hasApiToken}
   <p class="small">Give a site a fixed address such as <code>https://shop.yourdomain.com</code>. Your domain has to be on Cloudflare. The temporary addresses of <b>Share</b> cannot have a name you choose.</p>
-  <p class="small">In Cloudflare, create a tunnel just for Zero2Dev. Then paste its token, or the whole command it shows, here.</p>
-  <div class="field">
-    <label>
-      <span class="label">Tunnel token</span>
-      <input type="password" class="mono" bind:value={token} {onkeydown} oninput={() => (error = "")} aria-invalid={!!error} autocomplete="off" spellcheck="false" data-testid="tunnel-token" />
-    </label>
-    {#if error}<span class="err" role="alert" data-testid="token-error">{error}</span>{/if}
-  </div>
-  <div><button class="btn sm" type="button" onclick={save} disabled={busy || !token.trim()}>Save token</button></div>
-  <span class="hint">Applies at once. The token is kept on this PC and not shown again.</span>
 {:else}
   <div class="row wrap" data-testid="connector-state" data-state={c.state}>
     <span role="status"><span class="badge {badge.dot}"><span class="dot" aria-hidden="true"></span>{badge.word}</span></span>
-    {#if connectorRuns(c.state)}
+    {#if !c.hasToken}
+      <span class="small muted">It starts when you give the first site its name.</span>
+    {:else if connectorRuns(c.state)}
       <button class="btn sm" type="button" disabled={busy} onclick={() => run(stopConnector)} aria-label="Stop the connection to your domain"><Icon name="stop" size={14} /> Stop</button>
     {:else}
       <button class="btn sm" type="button" disabled={busy || !installed} onclick={() => run(startConnector)} aria-label="Start the connection to your domain"><Icon name="play" size={14} /> Start</button>
@@ -73,6 +70,31 @@
     <input type="checkbox" checked={c.keepOn} disabled={busy} onchange={(e) => run(() => setConnectorKeepOn(e.currentTarget.checked))} />
     <span>Start with Zero2Dev</span>
   </label>
+{/if}
+
+{#if c.mode !== "api"}
+  <fieldset class="seg ways" data-testid="setup-way">
+    <legend class="sr-only">How to set it up</legend>
+    <label><input type="radio" name="domain-way" value="api" bind:group={way} />Automatic</label>
+    <label><input type="radio" name="domain-way" value="token" bind:group={way} />Tunnel token</label>
+  </fieldset>
+{/if}
+
+{#if c.mode === "api" || way === "api"}
+  <ApiTokenPanel connector={c} />
+{:else if !c.hasToken}
+  <p class="small">You do the Cloudflare side yourself. Create a tunnel there just for Zero2Dev, then paste its token, or the whole command it shows, here.</p>
+  <div class="field">
+    <label>
+      <span class="label">Tunnel token</span>
+      <input type="password" class="mono" bind:value={token} {onkeydown} oninput={() => (error = "")} aria-invalid={!!error} autocomplete="off" spellcheck="false" data-testid="tunnel-token" />
+    </label>
+    {#if error}<span class="err" role="alert" data-testid="token-error">{error}</span>{/if}
+  </div>
+  <div><button class="btn sm" type="button" onclick={save} disabled={busy || !token.trim()}>Save token</button></div>
+  <span class="hint">Applies at once. The token is kept on this PC and not shown again.</span>
+{:else}
+  <p class="small">A tunnel token is saved. To give a site its name, press <b>Share</b> in its row and choose <b>My domain</b>: it shows what to enter in Cloudflare.</p>
   <div class="notice warn" data-testid="connector-warnings">
     <Icon name="alert" />
     <ul class="small">
@@ -80,7 +102,6 @@
       <li>Another program running the same token, such as <code>cloudflared tunnel run --token ...</code> in a Command Prompt, gets part of your visitors: close it.</li>
     </ul>
   </div>
-  <span class="hint">To give a site its name, press <b>Share</b> in its row and choose <b>My domain</b>.</span>
   <div><button class="btn sm danger" type="button" disabled={busy} onclick={() => (removing = true)}>Remove token</button></div>
 {/if}
 
@@ -110,6 +131,10 @@
     gap: 8px;
     justify-self: start;
     cursor: pointer;
+  }
+  .ways {
+    justify-self: start;
+    margin: 0;
   }
   ul {
     display: grid;

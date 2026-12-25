@@ -51,6 +51,7 @@ Non-2xx responses always use this body (JSON):
 
 Codes: `bad_request` 400, `unauthorized` 401, `forbidden_host` 403, `forbidden_origin` 403, `not_found` 404,
 `conflict` 409 (e.g. port already in use, wrong state), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
+`conflict` 409 (e.g. port already in use, wrong state), `in_use` 409 (only `DELETE /api/runtimes/{id}`), `internal` 500. Unknown JSON fields are rejected with `bad_request`.
 All success bodies are JSON, `Content-Type: application/json`. `204` for deletes and actions with no body.
 
 ## Data types
@@ -209,6 +210,7 @@ shop.localhost {                    # https:true  -> Caddy internal CA
 | GET | `/api/runtimes/detect` | none | `[{ kind, version, binary }]` found on PATH by running `<tool> --version` (node, php, go, java, caddy, nginx) |
 | POST | `/api/runtimes/register` | `{ kind, binary, version? }` | `201 Runtime` (verifies the file exists; reads version via `--version` if omitted) |
 | POST | `/api/runtimes/install` | `{ catalogId }` | `202 Job` |
+| DELETE | `/api/runtimes/{id}[?stopProcesses=1]` | none | `204` (`409` if a service references it or a program runs from its folder, see below) |
 | DELETE | `/api/runtimes/{id}[?stopProcesses=1]` | none | `204` (`409` if a service references it or a program runs from its folder, see below) |
 | GET | `/api/catalog` | none | `CatalogEntry[]` |
 | GET | `/api/sites` | none | `Site[]` |
@@ -394,7 +396,16 @@ Unchanged, but when the default is deleted another runtime of that kind becomes 
 
 The folder is renamed aside before it is deleted, so a locked file leaves the runtime whole. What could not be deleted afterwards goes at the next start.
 
+0.0.7: for a runtime Zero2Dev installed, it first looks for programs running from the runtime's folder, also when the folder is reached through a link. Nothing is deleted when it refuses.
+
+- A running service of Zero2Dev, or a shared site (cloudflared): `409 conflict`, naming what to stop. This also covers a service that uses the runtime because it is the default.
+- Any other program: `409 in_use`, naming the program and its process number.
+- `?stopProcesses=1` stops the programs found in that folder (each path is checked again just before), then removes. The client never sends a process number. A program that cannot be stopped (administrator, Windows service) gives an error and nothing is deleted.
+
+The folder is renamed aside before it is deleted, so a locked file leaves the runtime whole. What could not be deleted afterwards goes at the next start.
+
 ### Removed from the earlier draft
+`replace`, `single`, `replacedRuntimeId`, error code `single_install`: none of them exist.
 `replace`, `single`, `replacedRuntimeId`, error code `single_install`: none of them exist.
 
 ## Amendment: native folder dialog (0.0.2)
@@ -1930,18 +1941,22 @@ Zero2Dev can keep the domains of its sites that do not end in `.localhost` in th
 { "supported": true, "enabled": true, "writable": true,
   "path": "C:\\Windows\\System32\\drivers\\etc\\hosts",
   "wanted": ["api.shop.test", "shop.test"], "entries": ["api.shop.test", "shop.test"], "own": [],
+  "wanted": ["api.shop.test", "shop.test"], "entries": ["api.shop.test", "shop.test"], "own": [],
   "backup": "D:\\zero2dev\\data\\config\\hosts.backup", "problem": "" }
 ```
 
+- `wanted`: the domains the block should hold now: the **enabled** sites whose domain does not end in `.localhost`, lower case, sorted, well-formed host names only. `entries`: the domains in the block now. `own`: the wanted domains that a line of the user, outside the block, already points at `127.0.0.1` (they open without Zero2Dev's line; the pages do not ask to turn it on for them). `writable`: Zero2Dev may change the file now (true only after `enable`). `backup`: the file as it was before Zero2Dev's first change (`<data>\config\hosts.backup`, made once), or "". `problem`: why the last sync could not write ("" when it could).
 - `wanted`: the domains the block should hold now: the **enabled** sites whose domain does not end in `.localhost`, lower case, sorted, well-formed host names only. `entries`: the domains in the block now. `own`: the wanted domains that a line of the user, outside the block, already points at `127.0.0.1` (they open without Zero2Dev's line; the pages do not ask to turn it on for them). `writable`: Zero2Dev may change the file now (true only after `enable`). `backup`: the file as it was before Zero2Dev's first change (`<data>\config\hosts.backup`, made once), or "". `problem`: why the last sync could not write ("" when it could).
 - **The block** is between the lines `# >>> Zero2Dev (managed block, do not edit between the markers) >>>` and `# <<< Zero2Dev <<<`, one `127.0.0.1 <domain>` line each. It goes at the end of the file; the line endings (CRLF or LF) and a byte order mark of the file are kept; nothing outside the block is read as anything but "kept". A start line without an end line is **never** touched: nothing is changed and the `problem` says so.
 - **Sync** (`hosts.Manager.Sync`) runs at the daemon start and after every site config change (`sites.Manager.Regenerate`, so on every site and settings change). It writes only when the content would change. A failure never fails the site change; it is shown in `problem`.
 - **How the permission works.** `enable` runs `icacls.exe "<hosts>" /grant *<SID>:(M)` elevated through `ShellExecuteEx` with the verb `runas`; `<SID>` is the security id of the current user (from the process token). It adds one entry to the access list of that one file; the folder and Zero2Dev's own rights are not changed. `disable` runs `icacls.exe "<hosts>" /remove:g *<SID>`. The file is written in place (the folder cannot be written without administrator rights, so no temporary file and rename); the old content is put back when a write fails.
 - Event `hosts.changed` (no data) after `enable` and `disable`, and after a sync that changed the block or could not write it. A site change publishes `sites.changed` **before** the file is written, so a page that shows the lines waits for `hosts.changed`.
+- Event `hosts.changed` (no data) after `enable` and `disable`, and after a sync that changed the block or could not write it. A site change publishes `sites.changed` **before** the file is written, so a page that shows the lines waits for `hosts.changed`.
 - **Not verified here:** the administrator prompt, the access-list change on the real file and a browser opening `http://shop.test` need a real desktop. Checked on this PC: the file path, reading it, the user's SID and that it is not writable without the grant.
 
 ### Share a site (Cloudflare quick tunnels)
 
+A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick tunnel*: no account, a new `https://<words>.trycloudflare.com` address each time). A tunnel is **not stored**: it lives in the daemon and ends after its hours, on `DELETE`, when its site is switched off (**Stop** in the dashboard) or deleted, and when the daemon stops (the program runs hidden in a Windows job object that is closed with the daemon, so it ends even when the daemon is killed).
 A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick tunnel*: no account, a new `https://<words>.trycloudflare.com` address each time). A tunnel is **not stored**: it lives in the daemon and ends after its hours, on `DELETE`, when its site is switched off (**Stop** in the dashboard) or deleted, and when the daemon stops (the program runs hidden in a Windows job object that is closed with the daemon, so it ends even when the daemon is killed).
 
 | Method | Path | Body | Answer |
@@ -1957,6 +1972,8 @@ A site can be shared through `cloudflared tunnel --url ...` (a Cloudflare *quick
 
 - `state`: `starting` (cloudflared runs, no address yet; `url` is ""), `running` (the address is known) or `failed` (`error` says why: cloudflared ended by itself, with its last lines, or gave no address within 60 seconds). A failed tunnel stays listed until `DELETE` or a new `POST`. Every change publishes `tunnel.changed` (no data).
 - `ready` and `problem`: cloudflared prints the address a moment before the name can be looked up (its banner says *it may take some time to be reachable*), and a browser that asks too early gets *Server Not Found*. So the daemon looks the name up itself, with the system resolver the browser uses, 3 seconds apart: `ready` is `false` until the look-up works and `true` from then on. After 15 failed tries (about 45 seconds) `problem` carries the resolver's own message (for example `lookup x.trycloudflare.com: no such host`) and the tries slow down to every 10 seconds; `problem` goes away when the look-up works. A client should offer the address only when `ready` is `true`. The check is the name only: no request goes through the tunnel to the site. What it saw is also written to `<data>\logs\cloudflared.log` (lines that start with `zero2dev:`).
+- Errors: `400` hours outside 1-8; `404` unknown site; `409` the site is off (*Start the site first*), no `cloudflared` runtime is installed (*Install cloudflared on the Runtimes page first*), the site server is not running, or cloudflared could not be started; `501` when the build has no manager.
+- **Command line.** Every start also passes `--config <data>\cloudflared\zero2dev.yml`, Zero2Dev's own file without routes, so that a `config.yml` in the user profile is never used (its routes would replace `--url`). http site: `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<proxyHttpPort> --http-host-header <domain>`. https site: `... --url https://127.0.0.1:<proxyHttpsPort> --no-tls-verify --origin-server-name <domain> --http-host-header <domain>`. The site server picks the site by the Host header, and cloudflared would otherwise pass on the public `*.trycloudflare.com` name (nginx and Caddy then answer their default server, a 404), so the domain is the Host header for http and https alike; an https site also gets it as the certificate name (the site server's local certificate is made for this PC, so it is not verified). It runs in `<data>\cloudflared` with no window; its output goes to `<data>\logs\cloudflared.log`.
 - Errors: `400` hours outside 1-8; `404` unknown site; `409` the site is off (*Start the site first*), no `cloudflared` runtime is installed (*Install cloudflared on the Runtimes page first*), the site server is not running, or cloudflared could not be started; `501` when the build has no manager.
 - **Command line.** Every start also passes `--config <data>\cloudflared\zero2dev.yml`, Zero2Dev's own file without routes, so that a `config.yml` in the user profile is never used (its routes would replace `--url`). http site: `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<proxyHttpPort> --http-host-header <domain>`. https site: `... --url https://127.0.0.1:<proxyHttpsPort> --no-tls-verify --origin-server-name <domain> --http-host-header <domain>`. The site server picks the site by the Host header, and cloudflared would otherwise pass on the public `*.trycloudflare.com` name (nginx and Caddy then answer their default server, a 404), so the domain is the Host header for http and https alike; an https site also gets it as the certificate name (the site server's local certificate is made for this PC, so it is not verified). It runs in `<data>\cloudflared` with no window; its output goes to `<data>\logs\cloudflared.log`.
 - **The address** is the first `https://<label>.trycloudflare.com` in cloudflared's output (it prints `Your quick Tunnel has been created! Visit it at ...` and the address in a box). Hours are limited to 8: sharing is for a demo, not for hosting.
@@ -1978,7 +1995,7 @@ The user creates a tunnel in Cloudflare's dashboard, pastes its token into Zero2
 | PUT | `/api/sites/{id}/public` | `{ "hostname": "shop.example.com" }` | `200 SiteView`; `""` removes it. A pasted `https://name/` is accepted. `400` not a public host name (an IP address, one label, `localhost` or `*.localhost`, a port or a path) or no `hostname`; `404` unknown site; `409` the name is in use as a domain or public hostname (the site's own domain included) |
 
 ```json
-{ "state": "connected", "hasToken": true, "keepOn": true, "error": "", "service": "http://127.0.0.1:8080" }
+{ "state": "connected", "mode": "token", "hasToken": true, "hasApiToken": false, "keepOn": true, "error": "", "service": "http://127.0.0.1:8080" }
 ```
 
 - `state`: `off`, `connecting` (cloudflared runs without a connection, or is about to be started again), `connected` (at least one connection is registered) or `failed` (it gave up). `error`: why it failed, or why it is not connected. `service`: the service URL to give a public hostname in Cloudflare (`127.0.0.1`, not `localhost`: nginx listens on IPv4 only); it follows the site server's http port.
@@ -1992,3 +2009,25 @@ The user creates a tunnel in Cloudflare's dashboard, pastes its token into Zero2
 - The connector does not depend on the site server running (visitors then get Cloudflare's error page), and stopping or deleting a site does not stop it.
 - **A tunnel publishes every hostname added to it in Cloudflare:** best use one just for Zero2Dev. Another program running the same token gets part of the visitors: close it.
 - **Not verified here (needs a real tunnel and an approval to run a downloaded program):** that the flags and `TUNNEL_TOKEN` work with the installed version, the log lines that are read (`Registered tunnel connection`, `Register tunnel error from server side` with `Unauthorized`), and Caddy and nginx accepting the new servers. They were taken from cloudflared's source, not seen from a running program.
+
+### Public addresses set up automatically (Cloudflare API token)
+
+With an API token the user does nothing in Cloudflare: Zero2Dev makes the tunnel, its routes and one DNS record per public hostname. The token needs **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit** and **Zone: Zone: Read**. While a token is stored the connector is in `api` mode; without one, everything above applies (`token` mode).
+
+| Method | Path | Body | Answer |
+| --- | --- | --- | --- |
+| PUT | `/api/tunnel/api-token` | `{ "token": "..." }` | `200 TunnelConnector`. It only reads (the domains, then the tunnels of their accounts): nothing in Cloudflare changes. `400 bad_request` *Cloudflare refused this API token. Copy it again, or make a new one.*; `409 conflict` *This token can see no domain. Give it Zone: Read and DNS: Edit for your domain.*, *This token may not manage tunnels. Give it Account: Cloudflare Tunnel: Edit.*, or (replacing a token when there is a tunnel) *This token sees no domain of the account that has Zero2Dev's tunnel. Make it for that account, or remove the present API token first.*; `502 upstream` when Cloudflare cannot be asked |
+| DELETE | `/api/tunnel/api-token` | none | `200 TunnelConnector`: deletes the DNS records and the tunnel Zero2Dev made, removes the public hostnames of the sites that had such a record, stops the connector and forgets the token. `502 upstream` when Cloudflare cannot do it: the token and what was made are kept, and it can be tried again. `200` with nothing done when no API token is stored |
+| DELETE | `/api/tunnel/api-token?forget=true` | none | `200 TunnelConnector`: stops the connector and forgets the token and what was made **without calling Cloudflare**. The tunnel and records stay in the user's account, and sites keep their public hostnames |
+| GET | `/api/tunnel/zones` | none | `200 [{ "name": "example.com" }]`, sorted; only the domains of the tunnel's account once there is a tunnel. `409 conflict` without an API token, `502 upstream` when Cloudflare cannot be asked |
+
+- `TunnelConnector` also has `mode` (`token` or `api`) and `hasApiToken`: `{ "state": "connected", "mode": "api", "hasToken": true, "hasApiToken": true, "keepOn": true, "error": "", "service": "http://127.0.0.1:8080" }`. In `api` mode `hasToken` says whether there is a tunnel to run: `false` until the first public hostname. `error` also says why the last change that Zero2Dev made in the background failed (*Could not update Cloudflare: ...*).
+- **`PUT /api/sites/{id}/public` in `api` mode** does the Cloudflare side before it answers, then starts the connector when it is off. Extra errors: `409` *shop.example.com is not on a domain this API token can manage*, `409` *shop.example.com already has a DNS record in Cloudflare. Remove it there first, or pick another name.*, `502 upstream` *Cloudflare: ...*. On any error the site is unchanged, and what the attempt had already changed is taken back (a tunnel made for it is kept and used by the next one). `""` removes the DNS record too.
+- **Only Zero2Dev's own records are changed or deleted:** CNAME records that point at a tunnel Zero2Dev made. A name with any other A, AAAA or CNAME record is refused; other record types are ignored. A CNAME that already points at Zero2Dev's tunnel is used as it is, and then counts as Zero2Dev's.
+- **One tunnel per install** (`zero2dev-<6 hex>`), made when the first name is added, in that domain's account; later names must be domains of the same account. Its routes are the sites' public hostnames, each to `http://127.0.0.1:<site server http port>`, then `http_status:404`.
+- **In the background** the routes and records follow a deleted site and a changed http port. A failure is shown in `error` and tried again after 30 seconds, then twice as long each time up to 15 minutes. A tunnel that was deleted in Cloudflare is made again, and Zero2Dev's records are pointed at the new one, when the next change needs it or when the connector's token is refused.
+- A site that already had a public hostname when the token was saved gets a route, but **no DNS record until its name is saved again**.
+- **A pasted tunnel token is kept** and used again once the API token is removed. `PUT /api/tunnel/token` in `api` mode only stores it. `DELETE /api/tunnel/token` once Zero2Dev has made its tunnel only deletes the pasted one: the connector and `keepOn` stay. A connector already running on a pasted token keeps running until the first public hostname is saved with the API token.
+- `POST /api/tunnel/start` before the first public hostname is `409` *Give a site a public address first: Zero2Dev makes the tunnel with it*.
+- **The API token** is stored in `<data>\cloudflared\api-token`, sent only to `api.cloudflare.com` (through the download proxy, when one is set), never returned by any endpoint and never part of a log line or an error message. What Zero2Dev made (account, tunnel, tunnel token, records) is in `<data>\cloudflared\api.json`. Events: `tunnel.changed` and `sites.changed`, as above.
+- **Not verified here (needs a real account and token):** the requests and answers of Cloudflare's API are tested against a stand-in, not against Cloudflare, and the repair of a deleted tunnel relies on cloudflared reporting its token as `Unauthorized`.

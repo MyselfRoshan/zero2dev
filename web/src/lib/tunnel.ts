@@ -1,6 +1,6 @@
 // Small helpers for the "Share" feature of the Sites page (docs/API.md, "Amendment: 0.0.7", sharing), and for
 // sites on the user's own domain through their Cloudflare tunnel.
-import type { Site, Tunnel, TunnelConnector } from "./types";
+import type { Site, Tunnel, TunnelConnector } from "./types"
 
 /** Hours a site can be shared for, the first one is the default (the daemon's DefaultHours is 4). */
 export const SHARE_HOURS = [1, 4, 8] as const;
@@ -68,3 +68,26 @@ export function publicBlocker(s: Pick<Site, "enabled">, c: Pick<TunnelConnector,
 
 /** The service URL without "http://", for a Cloudflare form that asks for the type in a box of its own. */
 export const hostAndPort = (service: string): string => service.replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "");
+
+/**
+ * The name a subdomain and a domain make; no subdomain means the domain itself. A whole address pasted into the
+ * subdomain field is taken as it is, not doubled.
+ */
+export function joinHostname(sub: string, zone: string): string {
+  const s = sub
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/[./]+$/, "");
+  if (!s || s === zone) return zone;
+  return s.endsWith(`.${zone}`) ? s : `${s}.${zone}`;
+}
+
+/** The two parts of a name, by the longest domain it lies in; null when it lies in none of them. */
+export function splitHostname(name: string, zones: string[]): { sub: string; zone: string } | null {
+  const [zone] = zones.filter((z) => name === z || name.endsWith(`.${z}`)).sort((a, b) => b.length - a.length);
+  return zone ? { sub: name.slice(0, -zone.length).replace(/\.$/, ""), zone } : null;
+}
+
+/** What to start the subdomain with: "shop" for shop.localhost, so the domain itself is not taken by accident. */
+export const suggestedSubdomain = (domain: string): string => domain.split(".")[0];
