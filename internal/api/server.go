@@ -87,7 +87,8 @@ type Deps struct {
 	NewProject *newproject.Manager
 	// 0.0.6, part 2: ProjectFile may be nil (its routes then answer 501).
 	ProjectFile *projectfile.Manager
-	// Tunnels shares sites through Cloudflare quick tunnels (nil: its routes answer 501).
+	// Tunnels shares sites through Cloudflare quick tunnels and runs the connector of the user's own tunnel (nil:
+	// those routes answer 501).
 	Tunnels *tunnel.Manager
 	// Hosts keeps domains in the Windows hosts file (nil: its routes answer 501).
 	Hosts *hosts.Manager
@@ -179,6 +180,13 @@ func (s *Server) routes() {
 	s.handle("GET /api/tunnels", s.listTunnels)
 	s.handle("POST /api/sites/{id}/share", s.shareSite)
 	s.handle("DELETE /api/sites/{id}/share", s.unshareSite)
+	s.handle("GET /api/tunnel", s.getTunnel)
+	s.handle("PUT /api/tunnel", s.putTunnel)
+	s.handle("PUT /api/tunnel/token", s.putTunnelToken)
+	s.handle("DELETE /api/tunnel/token", s.deleteTunnelToken)
+	s.handle("POST /api/tunnel/start", s.startTunnel)
+	s.handle("POST /api/tunnel/stop", s.stopTunnel)
+	s.handle("PUT /api/sites/{id}/public", s.setSitePublic)
 	s.handle("GET /api/hosts", s.getHosts)
 	s.handle("POST /api/hosts/enable", s.enableHosts)
 	s.handle("POST /api/hosts/disable", s.disableHosts)

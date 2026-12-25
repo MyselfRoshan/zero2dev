@@ -149,10 +149,12 @@ func (m *Manager) addClone(d *store.Data, mf Manifest, name, suffix, projectID s
 	domains := map[string]bool{}
 	for _, s := range d.Sites {
 		domains[s.Domain] = true
+		domains[s.PublicHostname] = true
 	}
 	for _, s := range mf.Sites {
 		c := s
 		c.ID = siteIDs[s.ID]
+		c.PublicHostname = "" // the original keeps its public address
 		if c.ServiceID != "" {
 			c.ServiceID = remap(c.ServiceID)
 		} else if p, ok := ports[c.UpstreamPort]; ok {

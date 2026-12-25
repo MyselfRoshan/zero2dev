@@ -499,6 +499,7 @@ func (m *Manager) build(d *store.Data, f File, name, dir string, pending bool) (
 	domains := map[string]bool{}
 	for _, s := range d.Sites {
 		domains[s.Domain] = true
+		domains[s.PublicHostname] = true // a public address is taken too
 	}
 	var siteIDs []string
 	for _, s := range f.Sites {

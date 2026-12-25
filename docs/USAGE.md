@@ -33,7 +33,7 @@ You land on the **Dashboard**:
 - **On a fresh install:** four ways to begin (a new project from a framework, a project you have, a cloned repository, or a one-minute tour), and the **Get started** checklist. Each step has **Show me**, which starts the matching tutorial.
 - **Later, the state of everything at a glance:**
   - A status line, such as "2 of 3 services running, 1 failed", with **Start all** and **Stop all**: the program does the ordering (databases first, and a service after the ones it starts after).
-  - **Needs attention**, only when something does: a service that failed or crashed, or sites that cannot open because their web server is stopped or not installed. A site notice offers an action such as starting or installing its web server. Notices about failed or crashed services have **See logs** and a × to dismiss them.
+  - **Needs attention**, only when something does: a service that failed or crashed, or sites that cannot open because their web server is stopped or not installed. Each line has the button that fixes it, and **See logs**. The × puts it away until it happens again.
   - A line with what your services use together, your sites, runtimes and databases. Each part opens its page.
   - **Projects**, when you have made some: one **Start** and **Stop** per project, its addresses, and its services joined in the order they start (see [Projects](#projects-start-and-stop-a-whole-stack)). A project at rest is one line; the arrow opens it, and starting it does too.
   - Every service on a line: its state and uptime, its latest output, CPU and memory, Start or Stop, Restart, its address and its logs.
@@ -110,10 +110,9 @@ You can install **as many versions as you like at the same time**, for example P
 
    ![The PHP row with two versions installed](screenshots/15-php-two-versions.png)
 
-
    ![After Make default: PHP 8.4.1 is the default](screenshots/16-php-default-changed.png)
 
-5. **Update.** A newer version of a line you have (8.3.13 for 8.3.12) shows as **Update to 8.3.13** in its row. **Update all** appears above the list when at least two verified updates are available and not already installing. Start unverified updates from their own rows. The new version is installed beside the old one, and nothing is switched or removed by itself. The row then says what is left, one step at a time:
+5. **Update.** A newer version of a line you have (8.3.13 for 8.3.12) shows as **Update to 8.3.13** in its row; with two or more, **Update all** is above the list. The new version is installed beside the old one, and nothing is switched or removed by itself. The row then says what is left, one step at a time:
    - **Use 8.3.13 from now on** makes it the default. When services follow the default, Zero2Dev lists them first and offers a snapshot of their projects.
    - **Restart** the services that still run the old version.
    - **Remove 8.3.12**, once nothing uses it.
@@ -771,7 +770,6 @@ Settings of the editors and database tools never go into `bin`. Only tools Zero2
 - **Move or copy** the whole folder (exe, `bin` and `data`) to another drive or a USB stick. Stop Zero2Dev first.
 - **Back up** by copying `data\` while Zero2Dev is stopped. `bin\` only holds downloads that can be installed again.
 - **Reset** by stopping Zero2Dev and deleting `data\` (and `bin\` to remove the runtimes too). Take back first what you turned on in Windows: **Remove everything** on the **Environment** page, and **Turn off and undo** in the [address settings](#address-settings).
-  If you enabled Caddy certificate trust, also run `certmgr.msc` and delete **Caddy Local Authority** under **Trusted Root Certification Authorities**.
 - **Upgrading from 0.0.1**: runtimes you installed before are moved from `data\runtimes` to `bin` the first time 0.0.2 starts.
 - **Different location**: set `ZERO2DEV_HOME` to another data folder (runtimes then go to its `bin` subfolder) and, if you like, `ZERO2DEV_BIN` to another runtimes folder.
 

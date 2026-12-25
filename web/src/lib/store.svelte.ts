@@ -5,6 +5,7 @@ import type {
   CatalogEntry,
   CatalogStatus,
   HostsStatus,
+  HostsStatus,
   InstallOptions,
   Job,
   JobDoneEvent,
@@ -21,12 +22,15 @@ import type {
   Site,
   Status,
   Tunnel,
+  TunnelConnector,
 } from "./types";
 import type { KindProfile } from "./kinds";
+import { loadUpdateNotes, saveUpdateNotes } from "./updates";
 import { loadUpdateNotes, saveUpdateNotes } from "./updates";
 import {
   THEME_CACHE_KEY,
   applyTheme,
+  logoColors,
   logoColors,
   normalizeAccent,
   normalizeMode,
@@ -34,6 +38,7 @@ import {
   themeCache,
   type ThemeMode,
 } from "./theme";
+import { tabIcon } from "./mark";
 import { tabIcon } from "./mark";
 
 export const MAX_LOG_LINES = 2000;
@@ -56,6 +61,8 @@ export const app = $state({
   settings: null as Settings | null,
   /** The Windows hosts file: which sites outside .localhost can be opened. null while it is not known. */
   hosts: null as HostsStatus | null,
+  /** The connection to the user's own domain. null while it is not known, or when this daemon has none. */
+  connector: null as TunnelConnector | null,
   loaded: { services: false, runtimes: false, sites: false, catalog: false, projects: false },
   /** Set after Quit Zero2Dev: the daemon is gone on purpose, not offline. */
   stopped: false,
@@ -67,6 +74,8 @@ export const lists = $state({
   services: [] as Service[],
   runtimes: [] as Runtime[],
   sites: [] as Site[],
+  /** The sites that have a public address right now (Share). */
+  tunnels: [] as Tunnel[],
   /** The sites that have a public address right now (Share). */
   tunnels: [] as Tunnel[],
   /** Groups of services and sites (GET /api/projects). */
@@ -89,14 +98,24 @@ export function dismissCrash(id: string): void {
   dismissed[id] = true;
 }
 
+/** Failures put away with Dismiss on the dashboard, by service id; the next start forgets it. */
+export const dismissed = $state<Record<string, boolean>>({});
+export function dismissCrash(id: string): void {
+  delete crashes[id];
+  dismissed[id] = true;
+}
+
 /** Bumped on every `environment.changed` event: the Environment page reloads when it changes. */
 export const envSignal = $state({ n: 0 });
+/** Bumped on every `hosts.changed` event: the address settings and the address field read the hosts-file state again. */
 /** Bumped on every `hosts.changed` event: the address settings and the address field read the hosts-file state again. */
 export const hostsSignal = $state({ n: 0 });
 
 export const jobs = $state<Record<string, Job>>({});
 /** catalog id -> job id for installs started from this page */
 export const installJobs = $state<Record<string, string>>({});
+/** What is remembered for the steps after an update: versions kept on purpose, and when a default changed. */
+export const updateNotes = $state(loadUpdateNotes());
 /** What is remembered for the steps after an update: versions kept on purpose, and when a default changed. */
 export const updateNotes = $state(loadUpdateNotes());
 export const toasts = $state<Toast[]>([]);
@@ -204,6 +223,17 @@ export async function loadServices(): Promise<void> {
     if (heard === before) return;
   }
 }
+/** Counts what the stream says about services. */
+let heard = 0;
+/** What is heard while the list is on its way is newer than the list, which would undo it: a service that has just
+ *  stopped would be "stopping" for good. The list is read once more then. */
+export async function loadServices(): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    const before = heard;
+    await load(api.listServices, (v) => (lists.services = v), "services");
+    if (heard === before) return;
+  }
+}
 export const loadRuntimes = () => load(api.listRuntimes, (v) => (lists.runtimes = v), "runtimes");
 export const loadSites = () => load(api.listSites, (v) => (lists.sites = v), "sites");
 export const loadProjects = () => load(api.listProjects, (v) => (lists.projects = v), "projects");
@@ -224,6 +254,22 @@ export const loadTunnels = () =>
     () => void (lists.tunnels = []),
   );
 
+let connectorAsked = 0;
+/** Only the newest answer counts: "connecting" must not arrive after "connected" and stay. Quiet like the hosts file;
+ *  a daemon without a manager says not_supported, and then nothing about own domains is shown. */
+export function loadConnector(): Promise<void> {
+  const asked = ++connectorAsked;
+  return api.getConnector().then(
+    (c) => {
+      if (asked === connectorAsked) app.connector = c;
+    },
+    (e) => {
+      const gone = e instanceof ApiError && (e.code === "not_supported" || e.status === 404);
+      if (asked === connectorAsked && gone) app.connector = null;
+    },
+  );
+}
+
 export function loadAll(): Promise<unknown> {
   return Promise.all([
     loadStatus(),
@@ -233,6 +279,7 @@ export function loadAll(): Promise<unknown> {
     loadSites(),
     loadHosts(),
     loadTunnels(),
+    loadConnector(),
     loadProjects(),
     loadCatalog(),
     loadKinds(),
@@ -320,8 +367,14 @@ function onJobProgress(e: JobProgressEvent) {
 }
 
 async function onJobDone(e: JobDoneEvent) {
+async function onJobDone(e: JobDoneEvent) {
   if (finishedJobs.has(e.id)) return;
   finishedJobs.add(e.id);
+  // Database, snapshot and Import jobs report their result where they were started.
+  const type = e.type ?? jobs[e.id]?.type;
+  const install = !type || type === "install" || type === "import" || type === "xdebug";
+  // The new lists first: a row that hears "done" before its new version is there would offer Install once more.
+  if (install && e.state === "done") await Promise.all([loadRuntimes(), loadCatalog()]);
   // Database, snapshot and Import jobs report their result where they were started.
   const type = e.type ?? jobs[e.id]?.type;
   const install = !type || type === "install" || type === "import" || type === "xdebug";
@@ -334,6 +387,7 @@ async function onJobDone(e: JobDoneEvent) {
     percent: e.state === "done" ? 100 : (jobs[e.id]?.percent ?? 0),
   });
   if (!install) return;
+  if (!install) return;
   const entry = lists.catalog.find((c) => installJobs[c.id] === e.id);
   const label = entry?.name ?? (jobs[e.id]?.type === "xdebug" ? "Xdebug" : "Runtime");
   if (e.state === "done") toast("success", `${label} installed.`);
@@ -343,6 +397,9 @@ async function onJobDone(e: JobDoneEvent) {
       "error",
       `${label} failed: ${short}${(e.error || "").length > 160 ? "… (full text on the Runtimes page)" : ""}`,
     );
+    void loadRuntimes();
+    void loadCatalog();
+  }
     void loadRuntimes();
     void loadCatalog();
   }
@@ -360,6 +417,14 @@ export async function tryInstall(c: CatalogEntry, opts?: InstallOptions): Promis
     trackJob(c.id, job);
     return null;
   } catch (e) {
+    // It is being installed already (asked for before a reload, or in another window). The answer names the job:
+    // follow that one instead of showing an error.
+    const running = e instanceof ApiError && e.status === 409 ? /\((job_\w+)\)/.exec(e.message)?.[1] : undefined;
+    const job = running ? await api.getJob(running).catch(() => undefined) : undefined;
+    if (job) {
+      trackJob(c.id, job);
+      return null;
+    }
     // It is being installed already (asked for before a reload, or in another window). The answer names the job:
     // follow that one instead of showing an error.
     const running = e instanceof ApiError && e.status === 409 ? /\((job_\w+)\)/.exec(e.message)?.[1] : undefined;
@@ -416,6 +481,7 @@ function pollJob(id: string) {
         setTimeout(tick, 2000);
       } else {
         void onJobDone({
+        void onJobDone({
           id,
           state: j.state,
           error: j.error,
@@ -447,6 +513,7 @@ function onEvent(type: EventType, d: unknown) {
     }
     case "service.status": {
       heard++;
+      heard++;
       const e = d as ServiceStatusEvent;
       const s = lists.services.find((x) => x.id === e.id);
       if (s) {
@@ -457,6 +524,7 @@ function onEvent(type: EventType, d: unknown) {
         s.restarts = e.restarts ?? s.restarts;
         // A start that is not a crash restart (restarts is back at 0) clears the crash badge.
         if ((e.state === "starting" || e.state === "running") && (e.restarts ?? 0) === 0) delete crashes[e.id];
+        if (e.state === "starting") delete dismissed[e.id];
         if (e.state === "starting") delete dismissed[e.id];
         if (e.state === "failed" && e.lastError) toast("error", `${s.name} failed: ${e.lastError}`);
       }
@@ -471,6 +539,7 @@ function onEvent(type: EventType, d: unknown) {
       break;
     case "job.done":
       void onJobDone(d as JobDoneEvent);
+      void onJobDone(d as JobDoneEvent);
       break;
     case "service.crashed": {
       const e = d as ServiceCrashedEvent;
@@ -478,6 +547,7 @@ function onEvent(type: EventType, d: unknown) {
       break;
     }
     case "services.changed":
+      heard++;
       heard++;
       void loadServices().then(() => {
         // A deleted service has nothing left to warn about.
@@ -494,9 +564,11 @@ function onEvent(type: EventType, d: unknown) {
     case "hosts.changed":
       hostsSignal.n++;
       void loadHosts();
+      void loadHosts();
       break;
     case "tunnel.changed":
       void loadTunnels();
+      void loadConnector();
       break;
     case "runtimes.changed":
       void loadRuntimes();
@@ -505,6 +577,8 @@ function onEvent(type: EventType, d: unknown) {
       break;
     case "sites.changed":
       void loadSites();
+      // Turned on, the lines are written after this event, and hosts.changed says when they are there.
+      if (!app.hosts?.enabled) void loadHosts();
       // Turned on, the lines are written after this event, and hosts.changed says when they are there.
       if (!app.hosts?.enabled) void loadHosts();
       void loadStatus();
@@ -526,6 +600,10 @@ function startEvents() {
       if (s === "unauthorized") app.conn = "unauthorized";
     },
     onOpen: (reconnect) => {
+      if (reconnect) app.reconnects++;
+      // Also the first time: what changed between reading the lists and this moment was not heard. Zero2Dev opens
+      // the dashboard while it starts the services, and one that was up just then would be "starting" for good.
+      void loadAll();
       if (reconnect) app.reconnects++;
       // Also the first time: what changed between reading the lists and this moment was not heard. Zero2Dev opens
       // the dashboard while it starts the services, and one that was up just then would be "starting" for good.
@@ -596,6 +674,8 @@ function applyAppearance(): void {
   applyTheme(document.documentElement, cache[scheme], scheme, theme);
   const logo = logoColors(accent);
   document.querySelector('link[rel="icon"]')?.setAttribute("href", tabIcon(logo.from, logo.to));
+  const logo = logoColors(accent);
+  document.querySelector('link[rel="icon"]')?.setAttribute("href", tabIcon(logo.from, logo.to));
   try {
     localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(cache)); // read by index.html on the next load: no flash
   } catch {
@@ -656,6 +736,16 @@ export async function retryConnection(): Promise<void> {
 
 export async function makeDefaultRuntime(id: string): Promise<void> {
   const r = await attempt(() => api.setDefaultRuntime(id));
+  if (!r) return;
+  updateNotes.switched[r.kind] = new Date().toISOString();
+  saveUpdateNotes(updateNotes);
+  await loadRuntimes();
+}
+
+/** "Keep 26.13.1" after an update: its row stops asking about it. */
+export function keepVersion(key: string): void {
+  updateNotes.kept.push(key);
+  saveUpdateNotes(updateNotes);
   if (!r) return;
   updateNotes.switched[r.kind] = new Date().toISOString();
   saveUpdateNotes(updateNotes);

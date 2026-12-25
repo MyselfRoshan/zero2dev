@@ -13,12 +13,16 @@ import (
 	"zero2dev/internal/store"
 )
 
-// domainClash is the 409 for a snapshot site whose domain another site uses now.
+// domainClash is the 409 for a snapshot site whose domain another site uses now, or that is now a public
+// address (of any site: a restore keeps the public addresses as they are).
 func domainClash(sites []model.Site, d store.Data) error {
 	for _, s := range sites {
 		for _, o := range d.Sites {
 			if o.Domain == s.Domain && o.ID != s.ID {
 				return apperr.Conflict("domain %s is now used by site %q; change or delete that site first", s.Domain, o.Name)
+			}
+			if o.PublicHostname == s.Domain {
+				return apperr.Conflict("domain %s is now the public address of site %q; remove that address first", s.Domain, o.Name)
 			}
 		}
 	}
@@ -222,7 +226,9 @@ func applyManifest(d *store.Data, mf Manifest) error {
 		}
 	}
 	for _, s := range mf.Sites {
+		s.PublicHostname = "" // the snapshot's never counts: the site keeps the one it has now
 		if i := slices.IndexFunc(d.Sites, func(o model.Site) bool { return o.ID == s.ID }); i >= 0 {
+			s.PublicHostname = d.Sites[i].PublicHostname
 			d.Sites[i] = s
 		} else {
 			d.Sites = append(d.Sites, s)

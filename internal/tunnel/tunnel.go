@@ -1,7 +1,11 @@
-// Package tunnel shares a site with people outside this PC for a few hours: it starts cloudflared (a Cloudflare
-// "quick tunnel", no account) in front of the site server and reports the https://....trycloudflare.com address it
-// prints. A tunnel is not stored: it ends after the hours chosen, when the site is switched off or deleted, on
-// Stop, and with the daemon (the program runs in a job that Windows closes when the daemon is gone).
+// Package tunnel makes sites reachable from outside this PC with cloudflared, in two ways.
+//
+// A share is for a few hours: it starts cloudflared (a Cloudflare "quick tunnel", no account) in front of the
+// site server and reports the https://....trycloudflare.com address it prints. A share is not stored: it ends
+// after the hours chosen, when the site is switched off or deleted, on Stop, and with the daemon (the program
+// runs in a job that Windows closes when the daemon is gone).
+//
+// The connector (connector.go) runs the user's own Cloudflare tunnel, for fixed addresses on their domain.
 package tunnel
 
 import (
@@ -147,6 +151,7 @@ type Manager struct {
 
 	mu    sync.Mutex
 	items map[string]*item
+	conn  connector
 	logMu sync.Mutex
 }
 
@@ -196,14 +201,7 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	if !site.Enabled {
 		return Tunnel{}, apperr.Conflict("Start the site first: a stopped site cannot be shared")
 	}
-	bin := ""
-	for _, r := range d.Runtimes {
-		if r.Kind == "cloudflared" && r.Binary != "" {
-			if _, err := os.Stat(r.Binary); err == nil && (bin == "" || r.Default) {
-				bin = r.Binary
-			}
-		}
-	}
+	bin := cloudflared(d)
 	if bin == "" {
 		return Tunnel{}, apperr.Conflict("Install cloudflared on the Runtimes page first")
 	}
@@ -251,6 +249,19 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	go m.watch(it)
 	m.changed()
 	return t, nil
+}
+
+// cloudflared is the program to run: the default cloudflared runtime that is there, else any ("" when none).
+func cloudflared(d store.Data) string {
+	bin := ""
+	for _, r := range d.Runtimes {
+		if r.Kind == "cloudflared" && r.Binary != "" {
+			if _, err := os.Stat(r.Binary); err == nil && (bin == "" || r.Default) {
+				bin = r.Binary
+			}
+		}
+	}
+	return bin
 }
 
 // watch notices cloudflared ending by itself.
@@ -364,8 +375,8 @@ func lastN(l []string, n int) []string {
 	return l
 }
 
-// log keeps cloudflared's output in <data>\logs\cloudflared.log (what it prints has no secrets: the address is
-// public by design).
+// log keeps cloudflared's output in <data>\logs\cloudflared.log. A share prints no secrets (its address is public
+// by design); the connector takes its token out of every line first.
 func (m *Manager) log(domain, line string) {
 	m.logMu.Lock()
 	defer m.logMu.Unlock()
@@ -416,8 +427,9 @@ func (m *Manager) Stop(siteID string) error {
 	return nil
 }
 
-// StopAll ends every tunnel (the daemon is stopping) and waits a moment for the programs to go.
+// StopAll ends every share and the connector (the daemon is stopping).
 func (m *Manager) StopAll() {
+	m.Disconnect()
 	m.mu.Lock()
 	items := m.items
 	m.items = map[string]*item{}

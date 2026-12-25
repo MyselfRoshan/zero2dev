@@ -121,3 +121,12 @@ func TestOnlyWellFormedHostNamesAreWritten(t *testing.T) {
 		t.Fatalf("%q", s)
 	}
 }
+
+// A public address is answered through Cloudflare: it must not be pointed at this PC.
+func TestPublicHostnamesAreNotWritten(t *testing.T) {
+	s := site("shop.test", true)
+	s.PublicHostname = "shop.example.com"
+	if got := Domains([]model.Site{s}); strings.Join(got, ",") != "shop.test" {
+		t.Fatalf("%v", got)
+	}
+}

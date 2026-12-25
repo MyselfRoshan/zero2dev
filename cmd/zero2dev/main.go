@@ -130,7 +130,8 @@ func run() error {
 	// every config change (sites.Manager.Regenerate).
 	hostsMgr := hosts.New(cfg.Home, st, nil, hub)
 	site.Hosts = hostsMgr
-	// Sites can be shared for a few hours through cloudflared (Sites, Share); the tunnels end with the daemon.
+	// Sites can be shared for a few hours through cloudflared (Sites, Share), or answer public addresses through
+	// the user's own Cloudflare tunnel; every cloudflared ends with the daemon.
 	tunnels := tunnel.New(cfg.Home, st, hub)
 	site.Tunnels = tunnels
 	go func() {
@@ -282,6 +283,7 @@ func run() error {
 	}
 	sup.StartUsage() // CPU and memory per service, every 2 seconds; ends with StopAll
 	go sup.AutostartAll()
+	tunnels.Autostart() // the connector of the user's Cloudflare tunnel, when chosen to start with Zero2Dev
 
 	select {
 	case <-ctx.Done():

@@ -6,6 +6,7 @@ import type {
   DetectResult,
   HostsStatus,
   Tunnel,
+  TunnelConnector,
   PortsView,
   Framework,
   NewProjectPlan,
@@ -274,6 +275,18 @@ export const api = {
   shareSite: (id: string, hours: number) => request<Tunnel>("POST", `/api/sites/${enc(id)}/share`, { hours }),
   /** End the sharing of a site. */
   stopSharing: (id: string) => request<void>("DELETE", `/api/sites/${enc(id)}/share`),
+  // ---- the user's own domain: one Cloudflare tunnel, run with the token the user pasted ----
+  getConnector: () => request<TunnelConnector>("GET", "/api/tunnel"),
+  /** Start the connector with Zero2Dev, or not. */
+  setConnectorKeepOn: (keepOn: boolean) => request<TunnelConnector>("PUT", "/api/tunnel", { keepOn }),
+  /** The token alone or the whole command Cloudflare shows. The daemon never sends it back. */
+  setTunnelToken: (token: string) => request<TunnelConnector>("PUT", "/api/tunnel/token", { token }),
+  /** Stops the connector and forgets the token. */
+  deleteTunnelToken: () => request<TunnelConnector>("DELETE", "/api/tunnel/token"),
+  startConnector: () => request<TunnelConnector>("POST", "/api/tunnel/start"),
+  stopConnector: () => request<TunnelConnector>("POST", "/api/tunnel/stop"),
+  /** The site's name on the user's domain; "" removes it. */
+  setSitePublic: (id: string, hostname: string) => request<Site>("PUT", `/api/sites/${enc(id)}/public`, { hostname }),
   /** The Windows hosts file and the domains Zero2Dev keeps in it. */
   getHosts: () => request<HostsStatus>("GET", "/api/hosts"),
   /** Turn it on: one Windows administrator prompt (when not given yet), then the lines are written. */

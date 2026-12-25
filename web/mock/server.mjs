@@ -34,6 +34,8 @@ const state = {
   runtimes: [],
   sites: [],
   tunnels: [],
+  // The user's own tunnel (GET /api/tunnel). The token is kept and never sent back.
+  connector: { token: "", keepOn: false, state: "off", error: "" },
   projects: [],
   settings: {
     apiPort: PORT,
@@ -433,6 +435,26 @@ function dropTunnel(siteId) {
   const before = state.tunnels.length;
   state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
   if (state.tunnels.length !== before) emit("tunnel.changed");
+}
+const connectorView = () => ({
+  state: state.connector.state,
+  hasToken: !!state.connector.token,
+  keepOn: state.connector.keepOn,
+  error: state.connector.error,
+  service: `http://127.0.0.1:${state.settings.proxyHttpPort}`,
+});
+let connecting;
+/** "connecting", and "connected" a moment later, like cloudflared; or "off". */
+function setConnector(on) {
+  clearTimeout(connecting);
+  state.connector.state = on ? "connecting" : "off";
+  state.connector.error = "";
+  emit("tunnel.changed");
+  if (on)
+    connecting = setTimeout(() => {
+      state.connector.state = "connected";
+      emit("tunnel.changed");
+    }, 600);
 }
 function sitesChanged() {
   const before = state.tunnels.length;
@@ -1661,7 +1683,12 @@ async function api(req, res, url) {
       return "php sites need the serviceId of a php service";
     return null;
   };
-  const dupe = (b, self) => state.sites.some((s) => s !== self && s.domain === b.domain);
+  const domainTaken = (b, self) => {
+    if (state.sites.some((s) => s !== self && s.domain === b.domain))
+      return `domain ${b.domain} is already used by another site`;
+    const at = state.sites.find((s) => s.publicHostname === b.domain);
+    return at ? `domain ${b.domain} is already the public address of site "${at.name}"` : null;
+  };
   // Sharing a site through a Cloudflare quick tunnel, like internal/tunnel: it needs cloudflared and an enabled site
   // (and the running site server), starts without an address and gets one a moment later; it ends
   // after its duration, on Stop, or when the site goes off or is deleted.
@@ -1729,6 +1756,77 @@ async function api(req, res, url) {
       return send(res, 200, t);
     }
   }
+  // The user's own domain: one cloudflared connector for all sites, run with the token they pasted.
+  if (p === "/api/tunnel" && m === "GET") return send(res, 200, connectorView());
+  if (p === "/api/tunnel" && m === "PUT") {
+    state.connector.keepOn = !!body?.keepOn;
+    emit("tunnel.changed");
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/token" && m === "PUT") {
+    // the token alone, or the whole command that Cloudflare shows with it at the end
+    const token = String(body?.token ?? "")
+      .trim()
+      .split(/\s+/)
+      .pop();
+    if (!/^eyJ[A-Za-z0-9+/_=-]{20,}$/.test(token))
+      return fail(
+        res,
+        400,
+        "bad_request",
+        "That is not a tunnel token. Copy it from your tunnel's page in Cloudflare.",
+      );
+    state.connector.token = token;
+    if (state.connector.state === "off") emit("tunnel.changed");
+    else setConnector(true);
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/token" && m === "DELETE") {
+    state.connector.token = "";
+    state.connector.keepOn = false;
+    setConnector(false);
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/start" && m === "POST") {
+    if (!state.connector.token) return fail(res, 409, "conflict", "Paste your tunnel token first");
+    if (!state.runtimes.some((r) => r.kind === "cloudflared"))
+      return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
+    if (state.connector.state === "off" || state.connector.state === "failed") setConnector(true);
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/stop" && m === "POST") {
+    setConnector(false);
+    return send(res, 200, connectorView());
+  }
+  if (m === "PUT" && (m2 = p.match(/^\/api\/sites\/([^/]+)\/public$/))) {
+    const s = state.sites.find((x) => x.id === m2[1]);
+    if (!s) return fail(res, 404, "not_found", `site ${m2[1]} not found`);
+    const name = String(body?.hostname ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/$/, "");
+    if (!name) delete s.publicHostname;
+    else {
+      if (!domainOk(name) || name.endsWith(".localhost"))
+        return fail(res, 400, "bad_request", `"${name}" is not a host name such as shop.example.com`);
+      // The site server could not tell the two apart, and the app must hear http for one and https for the other.
+      if (s.domain === name)
+        return fail(
+          res,
+          409,
+          "conflict",
+          `${name} is already the local domain of this site: give the site another domain first`,
+        );
+      const local = state.sites.find((o) => o !== s && o.domain === name);
+      if (local) return fail(res, 409, "conflict", `${name} is already the domain of site "${local.name}"`);
+      const taken = state.sites.find((o) => o !== s && o.publicHostname === name);
+      if (taken) return fail(res, 409, "conflict", `${name} is already the public address of site "${taken.name}"`);
+      s.publicHostname = name;
+    }
+    sitesChanged();
+    return send(res, 200, siteView(s));
+  }
   // The Windows hosts file, like internal/hosts: the user turns it on (one prompt in Windows), then the enabled
   // sites that are not *.localhost are kept in a block of it; Undo takes the block and the access back.
   const hostsWanted = () =>
@@ -1791,7 +1889,8 @@ async function api(req, res, url) {
     if (m === "POST") {
       const err = validateSite(body);
       if (err) return fail(res, 400, "bad_request", err);
-      if (dupe(body, null)) return fail(res, 409, "conflict", `domain ${body.domain} is already used by another site`);
+      const taken = domainTaken(body, null);
+      if (taken) return fail(res, 409, "conflict", taken);
       const s = {
         id: id("site"),
         name: body.name,
@@ -1821,7 +1920,8 @@ async function api(req, res, url) {
     if (m === "PUT") {
       const err = validateSite(body);
       if (err) return fail(res, 400, "bad_request", err);
-      if (dupe(body, s)) return fail(res, 409, "conflict", `domain ${body.domain} is already used by another site`);
+      const taken = domainTaken(body, s);
+      if (taken) return fail(res, 409, "conflict", taken);
       Object.assign(s, {
         name: body.name,
         domain: body.domain,

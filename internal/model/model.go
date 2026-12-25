@@ -273,6 +273,10 @@ type Site struct {
 	UpstreamPort int    `json:"upstreamPort"`
 	HTTPS        bool   `json:"https"`
 	Enabled      bool   `json:"enabled"`
+	// PublicHostname is the name on the user's own domain the site server also answers, for the visitors of the
+	// user's Cloudflare tunnel (lower case, "" none). It is not part of SiteInput: only PUT
+	// /api/sites/{id}/public changes it.
+	PublicHostname string `json:"publicHostname,omitempty"`
 }
 
 // SiteView is the API response shape (Site plus computed url).

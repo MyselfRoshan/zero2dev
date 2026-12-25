@@ -36,11 +36,16 @@
 
 ### A new logo
 
-- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard and the browser tab the logo takes the accent colour you chose; the tray and program icons stay blue and teal. The artwork is in `docs/brand`.
+- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard, the browser tab and the tray the logo takes the accent colour you chose; the program's file icon (`zero2dev.exe` in Explorer) stays blue and teal. The artwork is in `docs/brand`.
+- **Fix:** the tray icon did not come back after Windows Explorer restarted.
 
 ### Removing a runtime that is in use
 
 - **Fix:** removing a runtime failed with a Windows *Access is denied* when a program was running from its folder, such as a `cloudflared tunnel` started in a Command Prompt, and could leave half of it behind. Zero2Dev now names the program and its process number and offers **Stop it and remove**. A running service or a shared site that uses the runtime is named instead, to stop first. API: `DELETE /api/runtimes/{id}?stopProcesses=1` and the error code `in_use`.
+
+### Safer sharing
+
+- **Fix:** a shared site could be replaced by other routes: without `--config`, cloudflared reads `.cloudflared\config.yml` in your user profile, and the routes in that file win over the address Zero2Dev passes. cloudflared now always gets Zero2Dev's own configuration file.
 
 ### Simpler site addresses
 
@@ -78,6 +83,13 @@
 - **cloudflared is a new tool on the Runtimes page** (Tools): one portable program of about 55 MB, checked with the SHA-256 GitHub publishes. It is only used when you press Share; nothing is installed in Windows.
 - The dialog says plainly that anyone with the address can open the site and what it serves or passes on, and it says when cloudflared is not installed or the site server is not running.
 - API: `GET /api/tunnels`, `POST /api/sites/{id}/share`, `DELETE /api/sites/{id}/share` and the event `tunnel.changed`; see `docs/API.md`, "Amendment: 0.0.7".
+
+### A fixed address on your own domain
+
+- **A site can have a permanent address such as `shop.example.com`.** Make a tunnel in Cloudflare's dashboard, paste its token (or the whole command Cloudflare shows) into Zero2Dev, give the site its public hostname and add the same name to the tunnel. It needs a domain of your own on Cloudflare; temporary `trycloudflare.com` addresses cannot have a name you choose.
+- **One connection for all sites**, started and stopped from Zero2Dev, and started with it if you choose. It says when it is connected and why it is not, tries again by itself, and stops trying when Cloudflare refuses the token. The token stays in the data folder, is never shown again and never appears on a command line or in a log.
+- The site is served under that name while it is started, and apps are told the visitor uses HTTPS. A tunnel publishes every hostname you add to it in Cloudflare, so use one just for Zero2Dev, and close any other program that runs the same token.
+- API: `/api/tunnel`, `PUT /api/sites/{id}/public` and `publicHostname` on a site; see `docs/API.md`, "Amendment: 0.0.7".
 
 ## 0.0.6
 

@@ -1,5 +1,6 @@
-// Small helpers for the "Share" feature of the Sites page (docs/API.md, "Amendment: 0.0.7", sharing).
-import type { Tunnel } from "./types";
+// Small helpers for the "Share" feature of the Sites page (docs/API.md, "Amendment: 0.0.7", sharing), and for
+// sites on the user's own domain through their Cloudflare tunnel.
+import type { Site, Tunnel, TunnelConnector } from "./types";
 
 /** Hours a site can be shared for, the first one is the default (the daemon's DefaultHours is 4). */
 export const SHARE_HOURS = [1, 4, 8] as const;
@@ -38,3 +39,32 @@ export function tunnelPhase(t: Pick<Tunnel, "state" | "ready" | "problem">): Tun
 
 /** The words for hours in the dialog: "1 hour", "4 hours". */
 export const hoursLabel = (h: number): string => `${h} ${h === 1 ? "hour" : "hours"}`;
+
+/** The connector's state as a word and a dot (the badge classes of app.css). */
+export function connectorBadge(state: TunnelConnector["state"]): { word: string; dot: string } {
+  switch (state) {
+    case "connected":
+      return { word: "Connected", dot: "running" };
+    case "connecting":
+      return { word: "Connecting", dot: "starting" };
+    case "failed":
+      return { word: "Failed", dot: "failed" };
+    default:
+      return { word: "Off", dot: "stopped" };
+  }
+}
+
+/** While it runs, or is trying to, the one button stops it. */
+export const connectorRuns = (state: TunnelConnector["state"]): boolean =>
+  state === "connected" || state === "connecting";
+
+export const publicUrl = (hostname: string): string => `https://${hostname}`;
+
+/** Why the address on the user's domain cannot be opened now; "" when it can. */
+export function publicBlocker(s: Pick<Site, "enabled">, c: Pick<TunnelConnector, "state"> | null): string {
+  if (!s.enabled) return "site stopped";
+  return c?.state === "connected" ? "" : "domain not connected";
+}
+
+/** The service URL without "http://", for a Cloudflare form that asks for the type in a box of its own. */
+export const hostAndPort = (service: string): string => service.replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "");

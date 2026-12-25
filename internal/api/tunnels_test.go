@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"testing"
 
 	"zero2dev/internal/model"
+	"zero2dev/internal/runtimes"
 	"zero2dev/internal/store"
 	"zero2dev/internal/tunnel"
 )
@@ -94,4 +97,115 @@ func TestShareASiteStartsAndStopsATunnel(t *testing.T) {
 		t.Fatalf("a site that is off is not shared: %+v", list)
 	}
 	e.errCode("POST", "/api/sites/"+site.ID+"/share", nil, 409)
+}
+
+// pidProc is a cloudflared that has a process id, like the real one.
+type pidProc struct {
+	*apiProc
+	pid int
+}
+
+func (p pidProc) PID() int { return p.pid }
+
+func TestConnectorRoutes(t *testing.T) {
+	e := newEnv(t)
+	for _, c := range [][2]string{{"GET", "/api/tunnel"}, {"PUT", "/api/tunnel"}, {"PUT", "/api/tunnel/token"},
+		{"DELETE", "/api/tunnel/token"}, {"POST", "/api/tunnel/start"}, {"POST", "/api/tunnel/stop"}} {
+		if code := e.errCode(c[0], c[1], nil, 501); code != "not_supported" {
+			t.Fatalf("%v: %s", c, code)
+		}
+	}
+	m := tunnel.New(e.home, e.srv.Store, e.hub)
+	m.Run = func(string, []string, []string, string, func(string)) (tunnel.Proc, error) {
+		return pidProc{&apiProc{done: make(chan struct{})}, 4321}, nil
+	}
+	e.srv.Tunnels = m
+
+	var c map[string]any
+	e.do("GET", "/api/tunnel", nil, &c)
+	for k, want := range map[string]any{"state": "off", "hasToken": false, "keepOn": false, "error": "", "service": "http://127.0.0.1:8080"} {
+		if c[k] != want {
+			t.Fatalf("%s = %v in %v", k, c[k], c)
+		}
+	}
+	var er struct {
+		Error struct{ Code, Message string }
+	}
+	if resp := e.do("POST", "/api/tunnel/start", nil, &er); resp.StatusCode != 409 || er.Error.Message != "Paste your tunnel token first" {
+		t.Fatalf("%d %+v", resp.StatusCode, er)
+	}
+	if resp := e.do("PUT", "/api/tunnel/token", map[string]any{"token": "nonsense"}, &er); resp.StatusCode != 400 || er.Error.Code != "bad_request" ||
+		er.Error.Message != "That is not a tunnel token. Copy it from your tunnel's page in Cloudflare." {
+		t.Fatalf("%d %+v", resp.StatusCode, er)
+	}
+	token := base64.StdEncoding.EncodeToString([]byte(`{"a":"acc","s":"c2VjcmV0","t":"6ff42ae2-765d-4adf-8112-31c55c1551ef"}`))
+	c = nil
+	if resp := e.do("PUT", "/api/tunnel/token", map[string]any{"token": "cloudflared.exe service install " + token}, &c); resp.StatusCode != 200 || c["hasToken"] != true {
+		t.Fatalf("%d %v", resp.StatusCode, c)
+	}
+	if b, _ := json.Marshal(c); strings.Contains(string(b), token) {
+		t.Fatalf("the token is never returned: %s", b)
+	}
+	if resp := e.do("POST", "/api/tunnel/start", nil, &er); resp.StatusCode != 409 || er.Error.Message != "Install cloudflared on the Runtimes page first" {
+		t.Fatalf("%d %+v", resp.StatusCode, er)
+	}
+	bin := filepath.Join(e.home, "bin", "cloudflared.exe")
+	_ = os.MkdirAll(filepath.Dir(bin), 0o755)
+	_ = os.WriteFile(bin, []byte("x"), 0o755)
+	rt := model.Runtime{ID: "rt_cf", Kind: "cloudflared", Name: "cloudflared 2026", Version: "2026.12.0", Binary: bin, Default: true}
+	_ = e.srv.Store.Update(func(d *store.Data) error { d.Runtimes = append(d.Runtimes, rt); return nil })
+
+	e.errCode("PUT", "/api/tunnel", map[string]any{}, 400)
+	e.do("PUT", "/api/tunnel", map[string]any{"keepOn": true}, &c)
+	if c["keepOn"] != true || c["state"] != "off" {
+		t.Fatalf("%v", c)
+	}
+	e.do("POST", "/api/tunnel/start", nil, &c)
+	if c["state"] != "connecting" {
+		t.Fatalf("%v", c)
+	}
+	// the runtime the connector runs from stays
+	if why := e.srv.runtimeUse(rt, []runtimes.Process{{PID: 4321, Parent: os.Getpid()}}); !strings.Contains(why, "stop the tunnel first") {
+		t.Fatalf("in use: %q", why)
+	}
+	if why := e.srv.runtimeUse(rt, []runtimes.Process{{PID: 99}}); why != "" {
+		t.Fatalf("another program: %q", why)
+	}
+	e.do("POST", "/api/tunnel/stop", nil, &c)
+	if c["state"] != "off" || c["hasToken"] != true {
+		t.Fatalf("%v", c)
+	}
+	e.do("DELETE", "/api/tunnel/token", nil, &c)
+	if c["hasToken"] != false || c["keepOn"] != false {
+		t.Fatalf("%v", c)
+	}
+}
+
+func TestSitePublicHostnameRoute(t *testing.T) {
+	e := newEnv(t)
+	root := t.TempDir()
+	var site struct {
+		ID, PublicHostname string
+	}
+	e.do("POST", "/api/sites", map[string]any{"name": "Demo", "domain": "demo.localhost", "type": "static", "root": root}, &site)
+	var raw map[string]any
+	e.do("PUT", "/api/sites/"+site.ID+"/public", map[string]any{"hostname": "https://shop.example.com/"}, &raw)
+	if raw["publicHostname"] != "shop.example.com" || raw["url"] == "" {
+		t.Fatalf("%v", raw)
+	}
+	// a site edit keeps it, and it is not part of the input
+	e.do("PUT", "/api/sites/"+site.ID, map[string]any{"name": "Demo 2", "domain": "demo.localhost", "type": "static", "root": root}, &site)
+	if site.PublicHostname != "shop.example.com" {
+		t.Fatalf("%+v", site)
+	}
+	e.errCode("PUT", "/api/sites/"+site.ID, map[string]any{"name": "Demo", "domain": "demo.localhost", "type": "static", "root": root, "publicHostname": "x.example.com"}, 400)
+	e.errCode("PUT", "/api/sites/"+site.ID+"/public", map[string]any{"hostname": "127.0.0.1"}, 400)
+	e.errCode("PUT", "/api/sites/"+site.ID+"/public", map[string]any{}, 400)
+	e.errCode("PUT", "/api/sites/nope/public", map[string]any{"hostname": "a.example.com"}, 404)
+	e.errCode("POST", "/api/sites", map[string]any{"name": "Two", "domain": "shop.example.com", "type": "static", "root": root}, 409)
+	raw = nil
+	e.do("PUT", "/api/sites/"+site.ID+"/public", map[string]any{"hostname": ""}, &raw)
+	if _, there := raw["publicHostname"]; there {
+		t.Fatalf("left out when empty: %v", raw)
+	}
 }
