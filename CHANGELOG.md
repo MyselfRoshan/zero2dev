@@ -36,16 +36,11 @@
 
 ### A new logo
 
-- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard, the browser tab and the tray the logo takes the accent colour you chose; the program's file icon (`zero2dev.exe` in Explorer) stays blue and teal. The artwork is in `docs/brand`.
-- **Fix:** the tray icon did not come back after Windows Explorer restarted.
+- **A new mark and wordmark** in the dashboard, the browser tab, the tray and the program's icon. In the dashboard and the browser tab the logo takes the accent colour you chose; the tray and program icons stay blue and teal. The artwork is in `docs/brand`.
 
 ### Removing a runtime that is in use
 
 - **Fix:** removing a runtime failed with a Windows *Access is denied* when a program was running from its folder, such as a `cloudflared tunnel` started in a Command Prompt, and could leave half of it behind. Zero2Dev now names the program and its process number and offers **Stop it and remove**. A running service or a shared site that uses the runtime is named instead, to stop first. API: `DELETE /api/runtimes/{id}?stopProcesses=1` and the error code `in_use`.
-
-### Safer sharing
-
-- **Fix:** a shared site could be replaced by other routes: without `--config`, cloudflared reads `.cloudflared\config.yml` in your user profile, and the routes in that file win over the address Zero2Dev passes. cloudflared now always gets Zero2Dev's own configuration file.
 
 ### Simpler site addresses
 

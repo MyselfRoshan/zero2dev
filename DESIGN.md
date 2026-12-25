@@ -121,8 +121,7 @@ Zero2Dev is a local tool for developers who may be new to it. Screens favour pla
 The masters are the SVGs in [docs/brand](docs/brand): the mark (full colour, one colour, and a small cut without nodes for 16–32 px), the app icon on navy, and the lockups for dark, light and one colour. The colours are navy `#101828`, blue `#3678F6` and teal `#35D5D0`. The wordmark is Montserrat Bold, narrowed and turned into paths.
 
 - In the dashboard use `ui/Logo.svelte`. **The logo follows the accent:** the mark and the browser tab icon run from `--logo-from` to `--logo-to` (`logoColors` in `theme.ts`), the wordmark takes the text colour, and its "2" takes `--brand-two`. With the default accent they are the sheet's blue and teal.
-- **The tray icon follows the accent too** (`internal/tray/accent.go` repeats `logoColors`; change both together). Only the flat 16–32 px entries can be repainted, so with another accent the taskbar button's larger icon is the 32 px one scaled up.
-- The program's file icon and the files in `docs/brand` always keep the sheet's colours.
+- The tray icon, the program's icon and the files in `docs/brand` always keep the sheet's colours.
 - **The mark is constructed, not traced.** `scripts/brand.mjs` holds its measurements: the lower ribbon is the upper one turned half a turn, both diagonals share one slope and are as wide as the bars are high, the folds run at 45°, and every face lies on a solid ribbon so that no background shows through a joint. Change it there, never in the files it writes (`docs/brand`, `web/public/favicon.svg`, `web/src/lib/mark.ts`). Then run `node scripts/brand.mjs`, `vp check --fix` in `web/`, `node scripts/icons.mjs` and `node scripts/winres.mjs`.
 
 ## Colors

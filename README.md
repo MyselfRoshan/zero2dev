@@ -138,7 +138,7 @@ Not yet: database templates, auto-update, code signing.
 
 1. Open **Runtimes**. The reason is under the row, with **Try again**, **Import file** and **Show installer log** (it is also the file `data\logs\installer.log`). The error names the step that failed.
 2. On a company network, set a **Download proxy** in Settings (Go ignores the Windows system proxy).
-3. If downloads are blocked, get the archive with your browser (the reason links to the publisher's download page), then use **Import file**. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
+3. If downloads are blocked, open **Import file** first. The dialog names the archive and links to the publisher's download page when the catalog has a link. Download the archive in your browser, then enter its path in the dialog. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
 4. Antivirus can briefly lock a freshly extracted `caddy.exe`; Zero2Dev now retries for several seconds before giving up.
 
 ## Sites and HTTPS
