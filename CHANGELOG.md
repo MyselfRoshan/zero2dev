@@ -42,6 +42,10 @@
 
 - **Fix:** removing a runtime failed with a Windows *Access is denied* when a program was running from its folder, such as a `cloudflared tunnel` started in a Command Prompt, and could leave half of it behind. Zero2Dev now names the program and its process number and offers **Stop it and remove**. A running service or a shared site that uses the runtime is named instead, to stop first. API: `DELETE /api/runtimes/{id}?stopProcesses=1` and the error code `in_use`.
 
+### Safer sharing
+
+- **Fix:** a shared site could be replaced by other routes: without `--config`, cloudflared reads `.cloudflared\config.yml` in your user profile, and the routes in that file win over the address Zero2Dev passes. cloudflared now always gets Zero2Dev's own configuration file.
+
 ### Simpler site addresses
 
 - **The site form asks for the address in two parts**, the name and an ending from a list, and shows the address the site will open at with what the ending needs (nothing, a hosts-file line, HTTPS). Pasting `shop.test` into the name splits it. The **New project** form uses the same field.

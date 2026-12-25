@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"zero2dev/internal/apperr"
+	"zero2dev/internal/fsutil"
 	"zero2dev/internal/model"
 	"zero2dev/internal/store"
 	"zero2dev/internal/supervisor"
@@ -79,12 +80,23 @@ func Address(line string) string { return addressRE.FindString(line) }
 // cloudflared would pass on the public address there (nginx and Caddy then answer 404 from their default server),
 // so the site's domain is always the Host header. An https site also gets the domain as the name of the
 // certificate (the certificate is the site server's own local one, which cloudflared must not verify).
-func Args(site model.Site, st model.Settings) []string {
-	base := []string{"tunnel", "--no-autoupdate"}
+//
+// config is Zero2Dev's own file (WriteConfig). Without --config cloudflared reads .cloudflared\config.yml in
+// the user profile, and the routes in such a file would replace --url: the share would publish something else.
+func Args(site model.Site, st model.Settings, config string) []string {
+	base := []string{"tunnel", "--no-autoupdate", "--config", config}
 	if site.HTTPS {
 		return append(base, "--url", "https://127.0.0.1:"+strconv.Itoa(st.ProxyHTTPSPort), "--no-tls-verify", "--origin-server-name", site.Domain, "--http-host-header", site.Domain)
 	}
 	return append(base, "--url", "http://127.0.0.1:"+strconv.Itoa(st.ProxyHTTPPort), "--http-host-header", site.Domain)
+}
+
+// WriteConfig writes the configuration file every cloudflared of this daemon is started with, and returns its
+// path. It holds no routes: what is published comes from the command line or from the tunnel's own settings.
+func WriteConfig(home string) (string, error) {
+	p := filepath.Join(home, "cloudflared", "zero2dev.yml")
+	body := "# Written by Zero2Dev, so that no configuration file of the user profile is used.\nno-autoupdate: true\n"
+	return p, fsutil.WriteFileAtomic(p, []byte(body), 0o644)
 }
 
 // The address is looked up every probeEvery until it works; after probeWarnAt tries (about 45 seconds) the tunnel
@@ -211,9 +223,13 @@ func (m *Manager) Start(siteID string, hours int) (Tunnel, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Tunnel{}, apperr.Internal("cannot make %s: %v", dir, err)
 	}
+	config, err := WriteConfig(m.home)
+	if err != nil {
+		return Tunnel{}, apperr.Internal("cannot write %s: %v", config, err)
+	}
 	now := m.Now()
 	it := &item{t: Tunnel{SiteID: siteID, Domain: site.Domain, State: StateStarting, Hours: hours, StartedAt: now, EndsAt: now.Add(time.Duration(hours) * time.Hour)}}
-	proc, err := m.Run(bin, Args(*site, d.Settings), nil, dir, func(line string) { m.onLine(it, line) })
+	proc, err := m.Run(bin, Args(*site, d.Settings, config), nil, dir, func(line string) { m.onLine(it, line) })
 	if err != nil {
 		return Tunnel{}, apperr.Conflict("cloudflared could not be started: %v", err)
 	}
