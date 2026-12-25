@@ -166,3 +166,51 @@ func (s *Server) stopTunnel(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, m.Disconnect())
 	return nil
 }
+
+// putAPIToken answers PUT /api/tunnel/api-token {"token": "..."}. The token is never sent back.
+func (s *Server) putAPIToken(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	c, err := m.SetAPIToken(in.Token)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// deleteAPIToken answers DELETE /api/tunnel/api-token[?forget=true].
+func (s *Server) deleteAPIToken(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	c, err := m.RemoveAPIToken(r.URL.Query().Get("forget") == "true")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
+	return nil
+}
+
+// listZones answers GET /api/tunnel/zones: the domains an address can be on.
+func (s *Server) listZones(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.tunnelsOrNotSupported()
+	if err != nil {
+		return err
+	}
+	zones, err := m.Zones()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, zones)
+	return nil
+}

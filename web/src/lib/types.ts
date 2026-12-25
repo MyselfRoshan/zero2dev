@@ -289,13 +289,17 @@ export interface Site extends SiteInput {
   publicHostname?: string;
 }
 
-/** The one cloudflared that runs the user's own tunnel (GET /api/tunnel). The token itself is never sent back. */
+/** The one cloudflared that runs the user's own tunnel (GET /api/tunnel). No token is ever sent back. */
 export interface TunnelConnector {
   state: "off" | "connecting" | "connected" | "failed";
+  /** "api" while an API token is stored: Zero2Dev then does the Cloudflare side itself. */
+  mode: "token" | "api";
+  /** There is a tunnel token the connector can run with. In "api" mode: not before the first name. */
   hasToken: boolean;
+  hasApiToken: boolean;
   /** Start it with Zero2Dev. */
   keepOn: boolean;
-  /** Why it failed, or why it is retrying. */
+  /** Why it failed, why it is retrying, or why the last sync with Cloudflare failed. */
   error: string;
   /** What to type in Cloudflare as the service URL of a public hostname: the site server on this PC. */
   service: string;
@@ -519,6 +523,8 @@ export type ErrorCode =
   | "in_use"
   | "internal"
   | "not_supported"
+  /** Another service (Cloudflare) refused or could not be reached. */
+  | "upstream"
   // client-side only
   | "network"
   | "unknown";

@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { siteAction, siteNeeds, siteServer } from "./sites";
 import {
   app,
@@ -140,6 +140,31 @@ export async function saveTunnelToken(token: string): Promise<string> {
 export async function removeTunnelToken(): Promise<void> {
   if (await attempt(() => api.deleteTunnelToken(), "Tunnel token removed.")) await loadConnector();
 }
+/** "" when the API token was saved, else why not, to show beside the field. */
+export async function saveApiToken(token: string): Promise<string> {
+  try {
+    await api.setApiToken(token);
+  } catch (e) {
+    return errMessage(e);
+  }
+  await loadConnector();
+  toast("success", "API token saved.");
+  return "";
+}
+/**
+ * Removes the API token, and first what Zero2Dev made with it in Cloudflare; with `forget` nothing there is touched.
+ * null when done. `canForget`: Cloudflare is what stood in the way, so forgetting is a way out.
+ */
+export async function removeApiToken(forget = false): Promise<{ why: string; canForget: boolean } | null> {
+  try {
+    await api.deleteApiToken(forget);
+  } catch (e) {
+    return { why: errMessage(e), canForget: e instanceof ApiError && e.status === 502 };
+  }
+  await Promise.all([loadConnector(), loadSites()]); // the sites may have lost their names
+  toast("success", forget ? "API token forgotten." : "API token removed.");
+  return null;
+}
 /** Gives a site its name on the user's domain, or takes it away with "". "" when done, else why not. */
 export async function setSitePublic(s: Site, hostname: string): Promise<string> {
   try {
@@ -147,7 +172,7 @@ export async function setSitePublic(s: Site, hostname: string): Promise<string> 
   } catch (e) {
     return errMessage(e);
   }
-  await loadSites();
+  await Promise.all([loadSites(), loadConnector()]); // with an API token the first name also brings the tunnel
   toast("success", hostname ? "Address saved." : `${s.name} has no address on your domain any more.`);
   return "";
 }

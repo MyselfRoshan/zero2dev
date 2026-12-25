@@ -226,9 +226,11 @@ export default async function steps({ page, BASE, step, apiCall, assert, customS
     await share.waitFor({ state: "detached" });
 
     const card = page.getByTestId("domain-card");
+    // the automatic way comes first and has the focus; a tunnel made by hand is the other one
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "api-token");
+    await card.getByTestId("setup-way").getByText("Tunnel token", { exact: true }).click();
     const input = card.getByTestId("tunnel-token");
     await input.waitFor();
-    await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "tunnel-token");
     assert.equal(await input.getAttribute("type"), "password");
     // something else is refused, beside the field; Enter saves the token and not the form around it
     await input.fill("hello");
@@ -356,6 +358,185 @@ export default async function steps({ page, BASE, step, apiCall, assert, customS
     assert.ok(!("publicHostname" in site));
     await apiCall("DELETE", `/api/sites/${site.id}`);
     if (added?.id) await apiCall("DELETE", `/api/runtimes/${added.id}`);
+    await page.reload();
+  });
+
+  // The automatic way: the mock's Cloudflare account has example.com and example.org. A token that starts with "stuck"
+  // is saved, and fails when it is removed.
+  const STUCK = "stuck_0123456789abcdefghijklmnopqrstuv";
+  const GOOD = "good_0123456789abcdefghijklmnopqrstuvw";
+  const narrow = async (name, part) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await part?.scrollIntoViewIfNeeded(); // the part to look at, further down on a narrow window
+    await shot(page, name);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  const close = () => page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).last().click();
+  const autoSite = async () => (await apiCall("GET", "/api/sites")).find((s) => s.domain === "auto-shop.localhost");
+  let autoRuntime;
+
+  await step(
+    "own domain, automatic: the permissions are listed, a bad API token says why, a good one is saved",
+    async () => {
+      autoRuntime = (await hasCloudflared())
+        ? null
+        : await apiCall("POST", "/api/runtimes/register", {
+            kind: "cloudflared",
+            binary: "C:\\tools\\cloudflared\\cloudflared.exe",
+            version: "2026.12.0",
+          });
+      await apiCall("POST", "/api/sites", {
+        name: "Auto shop",
+        domain: "auto-shop.localhost",
+        type: "proxy",
+        upstreamPort: 3000,
+      });
+      await page.goto(BASE + "/#/sites?domain");
+      const card = page.getByTestId("domain-card");
+      const input = card.getByTestId("api-token");
+      await input.waitFor();
+      assert.equal(await input.getAttribute("type"), "password");
+      assert.deepEqual(await card.getByTestId("api-permissions").locator("li").allTextContents(), [
+        "Account > Cloudflare Tunnel > Edit",
+        "Zone > DNS > Edit",
+        "Zone > Zone > Read",
+      ]);
+      assert.equal(
+        await card.getByRole("link", { name: "Make an API token in Cloudflare" }).getAttribute("href"),
+        "https://dash.cloudflare.com/profile/api-tokens",
+      );
+      // only the body scrolls: the title and the buttons stay
+      assert.equal(await page.getByRole("dialog").evaluate((d) => d.scrollHeight <= d.clientHeight), true);
+      await shot(page, "30-api-token");
+      await narrow("30n-api-token", card.getByRole("button", { name: "Save API token" }));
+      const error = card.getByTestId("api-token-error");
+      for (const [token, why] of [
+        ["refused_0123456789abcdefghijklmnopqrst", /Cloudflare refused this API token/],
+        ["nozone_0123456789abcdefghijklmnopqrstu", /can see no domain/],
+        ["notunnel_0123456789abcdefghijklmnopqrs", /may not manage tunnels/],
+      ]) {
+        await input.fill(token);
+        await input.press("Enter");
+        await error.getByText(why).waitFor();
+      }
+      await input.fill(STUCK);
+      await card.getByRole("button", { name: "Save API token" }).click();
+      await card.getByTestId("api-saved").waitFor();
+      const state = card.getByTestId("connector-state");
+      await state.getByText(/starts when you give the first site its name/).waitFor();
+      assert.equal(await state.getByRole("button").count(), 0, "nothing to start before the first name");
+      const view = await apiCall("GET", "/api/tunnel");
+      assert.deepEqual([view.mode, view.hasApiToken, view.hasToken], ["api", true, false]);
+      assert.ok(!JSON.stringify(view).includes(STUCK), "the token is never sent back");
+      await close();
+    },
+  );
+
+  await step("own domain, automatic: a subdomain and a domain are all it takes", async () => {
+    const row = page.locator('tr[data-site="auto-shop.localhost"]');
+    await row.getByTestId("share-site").click();
+    const share = page.getByTestId("share-dialog");
+    await share.getByText("My domain", { exact: true }).click();
+    const sub = share.getByLabel("Subdomain");
+    const domain = share.getByRole("combobox", { name: "Domain", exact: true });
+    const save = page.getByRole("dialog").locator('button[type="submit"]');
+    await share.getByRole("option", { name: "example.org" }).waitFor({ state: "attached" });
+    assert.deepEqual(await domain.locator("option").allTextContents(), ["example.com", "example.org"]);
+    assert.equal(await sub.inputValue(), "auto-shop", "the site's own name is suggested");
+    await sub.fill("api.shop");
+    await share
+      .locator('[data-testid="depth-note"].deep')
+      .getByText(/needs a paid certificate/)
+      .waitFor();
+    const error = share.getByTestId("public-error");
+    await sub.fill("taken-record");
+    await sub.press("Enter");
+    await error.getByText(/already has a DNS record in Cloudflare/).waitFor();
+    await sub.fill("cf-down");
+    await save.click();
+    await error.getByText("Cloudflare: internal server error").waitFor();
+    assert.ok(!("publicHostname" in (await autoSite())), "a failure leaves the site as it was");
+
+    await domain.selectOption("example.org");
+    await sub.fill("shop");
+    await save.click();
+    await share.getByTestId("public-saving").getByText("Setting this up in Cloudflare...").waitFor();
+    assert.equal(await save.isDisabled(), true, "not twice");
+    await share.getByTestId("public-saved").getByRole("link", { name: "https://shop.example.org" }).waitFor();
+    await share.getByTestId("public-connector").getByText("Connected", { exact: true }).waitFor();
+    assert.equal(await share.getByTestId("public-values").count(), 0, "nothing to enter in Cloudflare");
+    await shot(page, "31-api-share");
+    await narrow("31n-api-share", share.getByRole("button", { name: "Remove this address" }));
+    await close();
+    assert.equal(await row.getByTestId("public-link").getAttribute("href"), "https://shop.example.org");
+
+    // opened again, the name is in its two parts; without a subdomain it is the domain itself
+    await row.getByTestId("share-site").click();
+    await share.getByRole("option", { name: "example.org" }).waitFor({ state: "attached" });
+    assert.deepEqual([await sub.inputValue(), await domain.inputValue()], ["shop", "example.org"]);
+    assert.equal(await save.isDisabled(), false, "an unchanged name can be saved again, to make what is missing");
+    await share.getByTestId("public-resave").waitFor();
+    await sub.fill("");
+    await save.click();
+    await share.getByTestId("public-saved").getByRole("link", { name: "https://example.org" }).waitFor();
+    assert.equal((await autoSite()).publicHostname, "example.org");
+    await close();
+  });
+
+  await step("own domain, automatic: removing the API token deletes what was made, or can forget it", async () => {
+    await page.goto(BASE + "/#/sites?domain");
+    const card = page.getByTestId("domain-card");
+    const remove = async () => {
+      await card.getByRole("button", { name: "Remove API token" }).click();
+      const sure = page.getByRole("dialog", { name: "Remove the API token?" });
+      await sure.getByText(/deletes the DNS records and the tunnel it made in Cloudflare/).waitFor();
+      await sure.getByRole("button", { name: "Remove API token" }).click();
+    };
+    await remove();
+    const failed = card.getByTestId("api-remove-error");
+    await failed.getByText("Cloudflare: Authentication error").waitFor();
+    await failed.getByText(/DNS records Zero2Dev made and its tunnel/).waitFor();
+    assert.equal((await apiCall("GET", "/api/tunnel")).hasApiToken, true, "nothing was forgotten");
+    await failed.scrollIntoViewIfNeeded();
+    await shot(page, "32-api-remove-failed");
+    await narrow("32n-api-remove-failed", failed.getByRole("button", { name: "Forget it anyway" }));
+    await failed.getByRole("button", { name: "Forget it anyway" }).click();
+    await card.getByTestId("api-token").waitFor();
+    assert.equal((await apiCall("GET", "/api/tunnel")).mode, "token");
+    assert.equal((await autoSite()).publicHostname, "example.org", "forgetting leaves the site its name");
+
+    // the name is older than the next token: saving it again, unchanged, makes it in Cloudflare
+    await card.getByTestId("api-token").fill(GOOD);
+    await card.getByRole("button", { name: "Save API token" }).click();
+    await card.getByTestId("api-saved").waitFor();
+    const early = await apiCall("POST", "/api/tunnel/start");
+    assert.match(early.error?.message ?? "", /Give a site a public address first/);
+    await close();
+    const row = page.locator('tr[data-site="auto-shop.localhost"]');
+    await row.getByTestId("share-site").click();
+    const share = page.getByTestId("share-dialog");
+    await share.getByTestId("public-resave").waitFor();
+    const conn = share.getByTestId("public-connector");
+    assert.equal(await conn.getByRole("button").count(), 0, "no Start that could only fail");
+    const save = page.getByRole("dialog").locator('button[type="submit"]');
+    await share.getByRole("option", { name: "example.org" }).waitFor({ state: "attached" });
+    await save.click();
+    await conn.getByText("Connected", { exact: true }).waitFor();
+    const site = await autoSite();
+    await close();
+
+    // when Cloudflare can be asked, the site's name goes with the token
+    await page.goto(BASE + "/#/sites?domain");
+    await card.getByTestId("api-saved").waitFor();
+    await remove();
+    await card.getByTestId("api-token").waitFor();
+    assert.ok(!("publicHostname" in (await autoSite())));
+    const after = await apiCall("GET", "/api/tunnel");
+    assert.deepEqual([after.hasApiToken, after.hasToken, after.state], [false, false, "off"]);
+    await close();
+
+    await apiCall("DELETE", `/api/sites/${site.id}`);
+    if (autoRuntime?.id) await apiCall("DELETE", `/api/runtimes/${autoRuntime.id}`);
     await page.reload();
   });
 

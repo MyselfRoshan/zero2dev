@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"zero2dev/internal/apperr"
+	"zero2dev/internal/cloudflare"
 	"zero2dev/internal/fsutil"
 	"zero2dev/internal/model"
 	"zero2dev/internal/store"
@@ -148,10 +149,14 @@ type Manager struct {
 	Now               func() time.Time
 	After             func(d time.Duration, f func()) (stop func() bool)
 	URLWait           time.Duration
+	// Sites sets the public addresses of sites. Cloudflare makes the API client of a token (nil: cloudflare.New).
+	Sites      Sites
+	Cloudflare func(token string) *cloudflare.Client
 
 	mu    sync.Mutex
 	items map[string]*item
 	conn  connector
+	api   apiSide
 	logMu sync.Mutex
 }
 
@@ -429,6 +434,10 @@ func (m *Manager) Stop(siteID string) error {
 
 // StopAll ends every share and the connector (the daemon is stopping).
 func (m *Manager) StopAll() {
+	m.mu.Lock()
+	m.api.closed = true // no more work with Cloudflare, and nothing of it starts the connector again
+	m.cancelSyncLocked()
+	m.mu.Unlock()
 	m.Disconnect()
 	m.mu.Lock()
 	items := m.items
@@ -448,8 +457,10 @@ func (m *Manager) StopAll() {
 	}
 }
 
-// Reconcile ends the tunnels whose site was switched off or deleted (called after every site change).
+// Reconcile ends the tunnels whose site was switched off or deleted, and in api mode brings Cloudflare up to the
+// sites' addresses and the http port (called after every site and site server change).
 func (m *Manager) Reconcile() {
+	defer m.checkSync()
 	d := m.st.Snapshot()
 	on := map[string]bool{}
 	for _, s := range d.Sites {

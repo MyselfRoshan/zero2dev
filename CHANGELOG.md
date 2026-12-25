@@ -91,6 +91,13 @@
 - The site is served under that name while it is started, and apps are told the visitor uses HTTPS. A tunnel publishes every hostname you add to it in Cloudflare, so use one just for Zero2Dev, and close any other program that runs the same token.
 - API: `/api/tunnel`, `PUT /api/sites/{id}/public` and `publicHostname` on a site; see `docs/API.md`, "Amendment: 0.0.7".
 
+### Or let Zero2Dev set it up with a Cloudflare API token
+
+- **Nothing to do in Cloudflare's dashboard.** Save an API token (Cloudflare Tunnel: Edit, DNS: Edit, Zone: Read), then give a site a name on one of your domains: Zero2Dev makes the tunnel, the route and the DNS record, and starts the connection. Deleting the site or changing the http port is passed on to Cloudflare.
+- **Your own DNS records are never changed or deleted.** A name that already has a record pointing elsewhere is refused. Saving the token only reads; removing it deletes the tunnel and the records Zero2Dev made, and if Cloudflare cannot be reached you can forget the token without touching them.
+- The API token stays in the data folder, is never shown again and never appears in a log or an error message.
+- API: `PUT` and `DELETE /api/tunnel/api-token`, `GET /api/tunnel/zones`, and `mode` and `hasApiToken` on the connector.
+
 ## 0.0.6
 
 ### Python

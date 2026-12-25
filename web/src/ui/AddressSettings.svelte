@@ -28,8 +28,10 @@
     const el = part === "hosts" ? hostsPart : part === "server" ? serverPart : part === "domain" ? domainPart : undefined;
     if (!el) return;
     el.scrollIntoView({ block: "start" });
-    // never on a button that removes something
-    el.querySelector<HTMLElement>('input[type="password"], button:not(:disabled, .danger), input:checked, input[type="checkbox"]')?.focus({ preventScroll: true });
+    // where a token is asked for, that field comes first: the choice of the way above it has the usual answer.
+    // Never on a button that removes something.
+    const first = el.querySelector<HTMLElement>('input[type="password"]') ?? el.querySelector<HTMLElement>('button:not(:disabled, .danger), input:checked, input[type="checkbox"]');
+    first?.focus({ preventScroll: true });
   });
 
   let style = $state<PortStyle>("default");

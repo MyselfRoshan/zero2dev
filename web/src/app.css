@@ -1206,6 +1206,8 @@ details.advanced > .adv-body {
 
 /* Segmented choice (antd Segmented: a sunken track, the chosen item raised). */
 .seg {
+  /* holds its hidden radios: absolute and unheld, they stretch a scrolling dialog from far down in its body */
+  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;

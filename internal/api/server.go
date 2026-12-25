@@ -121,6 +121,9 @@ func New(d Deps) *Server {
 	}
 	if d.Tunnels != nil {
 		d.Tunnels.SiteServerRunning = s.siteServerRunning
+		if d.Tunnels.Sites == nil && d.Sites != nil {
+			d.Tunnels.Sites = d.Sites
+		}
 	}
 	if d.Runtimes != nil {
 		d.Runtimes.Ours = s.runtimeUse
@@ -184,6 +187,9 @@ func (s *Server) routes() {
 	s.handle("PUT /api/tunnel", s.putTunnel)
 	s.handle("PUT /api/tunnel/token", s.putTunnelToken)
 	s.handle("DELETE /api/tunnel/token", s.deleteTunnelToken)
+	s.handle("PUT /api/tunnel/api-token", s.putAPIToken)
+	s.handle("DELETE /api/tunnel/api-token", s.deleteAPIToken)
+	s.handle("GET /api/tunnel/zones", s.listZones)
 	s.handle("POST /api/tunnel/start", s.startTunnel)
 	s.handle("POST /api/tunnel/stop", s.stopTunnel)
 	s.handle("PUT /api/sites/{id}/public", s.setSitePublic)

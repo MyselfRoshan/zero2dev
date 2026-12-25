@@ -7,9 +7,12 @@ import {
   endsAtText,
   hostAndPort,
   hoursLabel,
+  joinHostname,
   publicBlocker,
   publicUrl,
   remainingText,
+  splitHostname,
+  suggestedSubdomain,
   tunnelPhase,
 } from "./tunnel";
 
@@ -82,5 +85,31 @@ describe("the user's own domain", () => {
     expect(publicUrl("shop.example.com")).toBe("https://shop.example.com");
     expect(hostAndPort("http://127.0.0.1:8080")).toBe("127.0.0.1:8080");
     expect(hostAndPort("http://127.0.0.1")).toBe("127.0.0.1");
+  });
+});
+
+describe("a name made of a subdomain and a domain", () => {
+  it("puts them together, and an empty subdomain is the domain itself", () => {
+    expect(joinHostname("shop", "example.com")).toBe("shop.example.com");
+    expect(joinHostname(" Shop. ", "example.com")).toBe("shop.example.com");
+    expect(joinHostname("api.shop", "example.com")).toBe("api.shop.example.com");
+    expect(joinHostname("", "example.com")).toBe("example.com");
+  });
+  it("does not double a whole address pasted into the subdomain", () => {
+    expect(joinHostname("https://shop.example.com/", "example.com")).toBe("shop.example.com");
+    expect(joinHostname("example.com", "example.com")).toBe("example.com");
+    expect(joinHostname("myexample.com", "example.com")).toBe("myexample.com.example.com");
+  });
+  it("takes a saved name apart by the longest domain it lies in", () => {
+    const zones = ["example.com", "dev.example.com", "example.org"];
+    expect(splitHostname("shop.example.com", zones)).toEqual({ sub: "shop", zone: "example.com" });
+    expect(splitHostname("shop.dev.example.com", zones)).toEqual({ sub: "shop", zone: "dev.example.com" });
+    expect(splitHostname("example.org", zones)).toEqual({ sub: "", zone: "example.org" });
+    expect(splitHostname("shop.example.net", zones)).toBeNull();
+    expect(splitHostname("myexample.com", zones)).toBeNull();
+  });
+  it("starts from the site's own name", () => {
+    expect(suggestedSubdomain("shop.localhost")).toBe("shop");
+    expect(suggestedSubdomain("api.shop.test")).toBe("api");
   });
 });

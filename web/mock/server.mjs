@@ -34,8 +34,9 @@ const state = {
   runtimes: [],
   sites: [],
   tunnels: [],
-  // The user's own tunnel (GET /api/tunnel). The token is kept and never sent back.
-  connector: { token: "", keepOn: false, state: "off", error: "" },
+  // The user's own tunnel (GET /api/tunnel). The tokens are kept and never sent back. With an API token, `made` says
+  // whether there is a tunnel of Zero2Dev's own, and `records` which sites it made a DNS record for.
+  connector: { token: "", apiToken: "", made: false, records: new Set(), keepOn: false, state: "off", error: "" },
   projects: [],
   settings: {
     apiPort: PORT,
@@ -436,9 +437,14 @@ function dropTunnel(siteId) {
   state.tunnels = state.tunnels.filter((t) => t.siteId !== siteId);
   if (state.tunnels.length !== before) emit("tunnel.changed");
 }
+/** The domains the mock's Cloudflare account has. */
+const ZONES = ["example.com", "example.org"];
+const hasTunnelToken = () => (state.connector.apiToken ? state.connector.made : !!state.connector.token);
 const connectorView = () => ({
   state: state.connector.state,
-  hasToken: !!state.connector.token,
+  mode: state.connector.apiToken ? "api" : "token",
+  hasToken: hasTunnelToken(),
+  hasApiToken: !!state.connector.apiToken,
   keepOn: state.connector.keepOn,
   error: state.connector.error,
   service: `http://127.0.0.1:${state.settings.proxyHttpPort}`,
@@ -1787,8 +1793,64 @@ async function api(req, res, url) {
     setConnector(false);
     return send(res, 200, connectorView());
   }
+  if (p === "/api/tunnel/api-token" && m === "PUT") {
+    const token = String(body?.token ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{30,}$/.test(token) || token.startsWith("refused"))
+      return fail(res, 400, "bad_request", "Cloudflare refused this API token. Copy it again, or make a new one.");
+    if (token.startsWith("nozone"))
+      return fail(
+        res,
+        409,
+        "conflict",
+        "This token can see no domain. Give it Zone: Read and DNS: Edit for your domain.",
+      );
+    if (token.startsWith("notunnel"))
+      return fail(res, 409, "conflict", "This token may not manage tunnels. Give it Account: Cloudflare Tunnel: Edit.");
+    // Replacing one API token with another keeps the tunnel; "other..." sees another account than the tunnel's.
+    const replacing = !!state.connector.apiToken;
+    if (replacing && state.connector.made && token.startsWith("other"))
+      return fail(
+        res,
+        409,
+        "conflict",
+        "This token sees no domain of the account that has Zero2Dev's tunnel. Make it for that account, or remove the present API token first.",
+      );
+    state.connector.apiToken = token;
+    if (replacing) emit("tunnel.changed");
+    else {
+      state.connector.made = false;
+      state.connector.records.clear();
+      setConnector(false);
+    }
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/api-token" && m === "DELETE") {
+    const forget = url.searchParams.get("forget") === "true";
+    if (!forget) {
+      await sleep(300);
+      if (state.connector.apiToken.startsWith("stuck"))
+        return fail(res, 502, "upstream", "Cloudflare: Authentication error");
+      for (const s of state.sites) if (state.connector.records.has(s.id)) delete s.publicHostname;
+    }
+    state.connector.apiToken = "";
+    state.connector.made = false;
+    state.connector.records.clear();
+    setConnector(false);
+    sitesChanged();
+    return send(res, 200, connectorView());
+  }
+  if (p === "/api/tunnel/zones" && m === "GET") {
+    if (!state.connector.apiToken) return fail(res, 409, "conflict", "Save your Cloudflare API token first");
+    return send(
+      res,
+      200,
+      ZONES.map((name) => ({ name })),
+    );
+  }
   if (p === "/api/tunnel/start" && m === "POST") {
-    if (!state.connector.token) return fail(res, 409, "conflict", "Paste your tunnel token first");
+    if (state.connector.apiToken && !state.connector.made)
+      return fail(res, 409, "conflict", "Give a site a public address first: Zero2Dev makes the tunnel with it");
+    if (!hasTunnelToken()) return fail(res, 409, "conflict", "Paste your tunnel token first");
     if (!state.runtimes.some((r) => r.kind === "cloudflared"))
       return fail(res, 409, "conflict", "Install cloudflared on the Runtimes page first");
     if (state.connector.state === "off" || state.connector.state === "failed") setConnector(true);
@@ -1806,8 +1868,12 @@ async function api(req, res, url) {
       .toLowerCase()
       .replace(/^https?:\/\//, "")
       .replace(/\/$/, "");
-    if (!name) delete s.publicHostname;
-    else {
+    const auto = !!state.connector.apiToken;
+    if (!name) {
+      if (auto) await sleep(600);
+      delete s.publicHostname;
+      state.connector.records.delete(s.id);
+    } else {
       if (!domainOk(name) || name.endsWith(".localhost"))
         return fail(res, 400, "bad_request", `"${name}" is not a host name such as shop.example.com`);
       // The site server could not tell the two apart, and the app must hear http for one and https for the other.
@@ -1822,6 +1888,22 @@ async function api(req, res, url) {
       if (local) return fail(res, 409, "conflict", `${name} is already the domain of site "${local.name}"`);
       const taken = state.sites.find((o) => o !== s && o.publicHostname === name);
       if (taken) return fail(res, 409, "conflict", `${name} is already the public address of site "${taken.name}"`);
+      if (auto) {
+        if (!ZONES.some((z) => name === z || name.endsWith(`.${z}`)))
+          return fail(res, 409, "conflict", `${name} is not on a domain this API token can manage`);
+        await sleep(600);
+        if (name.startsWith("taken-record."))
+          return fail(
+            res,
+            409,
+            "conflict",
+            `${name} already has a DNS record in Cloudflare. Remove it there first, or pick another name.`,
+          );
+        if (name.startsWith("cf-down.")) return fail(res, 502, "upstream", "Cloudflare: internal server error");
+        state.connector.made = true;
+        state.connector.records.add(s.id);
+        if (state.connector.state === "off") setConnector(true);
+      }
       s.publicHostname = name;
     }
     sitesChanged();

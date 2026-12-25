@@ -1,10 +1,11 @@
 package tunnel
 
 // The connector is the second way out: one cloudflared for all sites, run with the token of a tunnel the user
-// made in Cloudflare's dashboard. Cloudflare holds the routes (the public hostnames of that tunnel); the site
-// server answers each name (model.Site.PublicHostname). The token is kept in <data>\cloudflared\token, goes to
-// cloudflared in the environment variable TUNNEL_TOKEN (never on the command line) and is taken out of every
-// line that is logged or shown.
+// made in Cloudflare's dashboard, or of the one Zero2Dev made with the user's API token (auto.go). Cloudflare
+// holds the routes (the public hostnames of that tunnel); the site server answers each name
+// (model.Site.PublicHostname). A pasted token is kept in <data>\cloudflared\token. The token goes to cloudflared
+// in the environment variable TUNNEL_TOKEN (never on the command line) and is taken out of every line that is
+// logged or shown.
 
 import (
 	"encoding/base64"
@@ -33,10 +34,12 @@ const (
 
 // ConnectorStatus is what the dashboard sees of the connector. It never holds the token.
 type ConnectorStatus struct {
-	State    string `json:"state"`
-	HasToken bool   `json:"hasToken"`
-	KeepOn   bool   `json:"keepOn"`
-	Error    string `json:"error"`
+	State       string `json:"state"`
+	Mode        string `json:"mode"` // ModeAPI while an API token is stored
+	HasToken    bool   `json:"hasToken"`
+	HasAPIToken bool   `json:"hasApiToken"`
+	KeepOn      bool   `json:"keepOn"`
+	Error       string `json:"error"` // the connector's, and why the last background sync with Cloudflare failed
 	// Service is the service URL to give a public hostname in Cloudflare. 127.0.0.1, not localhost: nginx listens
 	// on IPv4 only.
 	Service string `json:"service"`
@@ -71,6 +74,7 @@ type connRun struct {
 	conns   map[string]bool // the connections (connIndex) registered now
 	refused int             // refusals of the token since the last connection that registered
 	why     string          // what Cloudflare said when it refused
+	api     bool            // it runs the tunnel Zero2Dev made
 }
 
 // connector is the state of the connector. op serialises what starts and stops cloudflared; everything else is
@@ -124,12 +128,22 @@ func (m *Manager) connectorPath() string {
 	return filepath.Join(m.home, "cloudflared", "connector.json")
 }
 
-func (m *Manager) readToken() string {
+func (m *Manager) pastedToken() string {
 	b, err := os.ReadFile(m.tokenPath())
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(b))
+}
+
+// readToken is the tunnel token the connector starts with: the pasted one, or in api mode the one of the tunnel
+// Zero2Dev made ("" until it made one).
+func (m *Manager) readToken() string {
+	if m.apiToken() == "" {
+		return m.pastedToken()
+	}
+	st, _ := m.readAPIState()
+	return st.TunnelToken
 }
 
 type connectorFile struct {
@@ -156,14 +170,20 @@ func (m *Manager) writeKeepOn(on bool) error {
 // Connector is the state of the connector.
 func (m *Manager) Connector() ConnectorStatus {
 	out := ConnectorStatus{
-		HasToken: m.readToken() != "", KeepOn: m.keepOn(),
-		Service: "http://127.0.0.1:" + strconv.Itoa(m.st.Snapshot().Settings.ProxyHTTPPort),
+		Mode: ModeToken, HasToken: m.readToken() != "", HasAPIToken: m.apiToken() != "", KeepOn: m.keepOn(),
+		Service: serviceURL(m.st.Snapshot().Settings.ProxyHTTPPort),
+	}
+	if out.HasAPIToken {
+		out.Mode = ModeAPI
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out.State, out.Error = m.conn.state, m.conn.err
 	if out.State == "" {
 		out.State = ConnectorOff
+	}
+	if out.HasAPIToken && m.api.err != "" {
+		out.Error = strings.TrimSpace(out.Error + " " + m.api.err)
 	}
 	return out
 }
@@ -191,7 +211,8 @@ func (m *Manager) SetKeepOn(on bool) (ConnectorStatus, error) {
 	return m.Connector(), nil
 }
 
-// SetToken stores the token found in pasted. A connector that is on starts again with it.
+// SetToken stores the token found in pasted. A connector that is on starts again with it; in api mode the
+// pasted token only waits for the API token to be removed.
 func (m *Manager) SetToken(pasted string) (ConnectorStatus, error) {
 	token, ok := ExtractToken(pasted)
 	if !ok {
@@ -201,6 +222,10 @@ func (m *Manager) SetToken(pasted string) (ConnectorStatus, error) {
 	defer m.conn.op.Unlock()
 	if err := fsutil.WriteFileAtomic(m.tokenPath(), []byte(token), 0o600); err != nil {
 		return ConnectorStatus{}, apperr.Internal("cannot write %s: %v", m.tokenPath(), err)
+	}
+	if m.apiToken() != "" {
+		m.changed()
+		return m.Connector(), nil
 	}
 	m.mu.Lock()
 	wanted := m.conn.wanted
@@ -215,16 +240,22 @@ func (m *Manager) SetToken(pasted string) (ConnectorStatus, error) {
 	return m.Connector(), nil
 }
 
-// DeleteToken stops the connector and forgets the token and keepOn.
+// DeleteToken stops the connector and forgets the pasted token and keepOn. Once Zero2Dev has made its own tunnel
+// (api mode), only the pasted token is forgotten: the connector and keepOn are about the other tunnel then.
 func (m *Manager) DeleteToken() (ConnectorStatus, error) {
 	m.conn.op.Lock()
 	defer m.conn.op.Unlock()
-	m.stopConnector()
+	own := m.apiToken() != "" && m.readToken() != ""
+	if !own {
+		m.stopConnector()
+	}
 	if err := os.Remove(m.tokenPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return ConnectorStatus{}, apperr.Internal("cannot delete %s: %v", m.tokenPath(), err)
 	}
-	if err := m.writeKeepOn(false); err != nil {
-		return ConnectorStatus{}, err
+	if !own {
+		if err := m.writeKeepOn(false); err != nil {
+			return ConnectorStatus{}, err
+		}
 	}
 	m.changed()
 	return m.Connector(), nil
@@ -311,6 +342,9 @@ func (m *Manager) stopConnector() bool {
 func (m *Manager) connect() error {
 	token := m.readToken()
 	if token == "" {
+		if m.apiToken() != "" {
+			return apperr.Conflict("Give a site a public address first: Zero2Dev makes the tunnel with it")
+		}
 		return apperr.Conflict("Paste your tunnel token first")
 	}
 	bin := cloudflared(m.st.Snapshot())
@@ -345,7 +379,8 @@ func (m *Manager) launch(bin, token string) error {
 	if err != nil {
 		return err
 	}
-	run := &connRun{token: token, conns: map[string]bool{}}
+	st, _ := m.readAPIState()
+	run := &connRun{token: token, conns: map[string]bool{}, api: m.apiToken() != "" && st.TunnelToken == token}
 	m.mu.Lock()
 	m.conn.run, m.conn.state = run, ConnectorConnecting
 	m.mu.Unlock()
@@ -378,10 +413,16 @@ func redact(line, token string) string {
 	return tokenRE.ReplaceAllString(line, "<token>")
 }
 
-func refusedMessage(why string) string {
+func refusedMessage(why string, api bool) string {
 	msg := "Cloudflare refused the token"
+	if api {
+		msg = "Cloudflare refused the tunnel Zero2Dev made"
+	}
 	if why != "" {
 		msg += " (" + why + ")"
+	}
+	if api {
+		return msg + ". If the tunnel was deleted in Cloudflare, a new one is made; else press Start again in a moment."
 	}
 	return msg + ". Copy the token from your tunnel's page in Cloudflare again. A tunnel that was just made can take a moment: then press Start again."
 }
@@ -407,6 +448,7 @@ func (m *Manager) connectorLine(run *connRun, line string) {
 	}
 	state, msg := m.conn.state, m.conn.err
 	var stop Proc
+	repair := false
 	switch {
 	case strings.Contains(line, "Registered tunnel connection"):
 		run.conns[index] = true
@@ -420,7 +462,8 @@ func (m *Manager) connectorLine(run *connRun, line string) {
 		run.why = errorField(line)
 		if len(run.conns) == 0 {
 			if run.refused >= maxRefusals {
-				stop = m.failLocked(refusedMessage(run.why))
+				stop = m.failLocked(refusedMessage(run.why, run.api))
+				repair = run.api
 			} else {
 				m.conn.state, m.conn.err = ConnectorConnecting, "Cloudflare refused the token ("+run.why+"), trying again"
 			}
@@ -443,6 +486,9 @@ func (m *Manager) connectorLine(run *connRun, line string) {
 	}
 	if changed {
 		m.changed()
+	}
+	if repair { // the tunnel may have been deleted in Cloudflare
+		m.spawn(func() { m.syncCloudflare(true) })
 	}
 }
 
@@ -475,9 +521,12 @@ func (m *Manager) watchConnector(run *connRun) {
 	}
 	m.conn.run = nil
 	if run.refused > 0 && len(run.conns) == 0 {
-		m.failLocked(refusedMessage(run.why))
+		m.failLocked(refusedMessage(run.why, run.api))
 		m.mu.Unlock()
 		m.changed()
+		if run.api {
+			m.spawn(func() { m.syncCloudflare(true) })
+		}
 		return
 	}
 	why := "cloudflared stopped"
@@ -520,6 +569,11 @@ func (m *Manager) retryConnector(seq int) {
 		return
 	}
 	token, bin := m.readToken(), cloudflared(m.st.Snapshot())
+	if token == "" {
+		// A connector with the pasted token that was on when an API token was saved stays on until the first
+		// address makes Zero2Dev's own tunnel.
+		token = m.pastedToken()
+	}
 	switch {
 	case token == "":
 		m.failConnector("Paste your tunnel token first")

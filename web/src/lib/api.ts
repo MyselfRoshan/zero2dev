@@ -283,6 +283,13 @@ export const api = {
   setTunnelToken: (token: string) => request<TunnelConnector>("PUT", "/api/tunnel/token", { token }),
   /** Stops the connector and forgets the token. */
   deleteTunnelToken: () => request<TunnelConnector>("DELETE", "/api/tunnel/token"),
+  /** Cloudflare API token: with it Zero2Dev makes the tunnel, its hostnames and the DNS records. */
+  setApiToken: (token: string) => request<TunnelConnector>("PUT", "/api/tunnel/api-token", { token }),
+  /** Deletes what Zero2Dev made in Cloudflare and forgets the token; with `forget`, only forgets. */
+  deleteApiToken: (forget = false) =>
+    request<TunnelConnector>("DELETE", `/api/tunnel/api-token${forget ? "?forget=true" : ""}`),
+  /** The domains a name can be made on with the stored API token, sorted. */
+  getTunnelZones: () => request<{ name: string }[]>("GET", "/api/tunnel/zones"),
   startConnector: () => request<TunnelConnector>("POST", "/api/tunnel/start"),
   stopConnector: () => request<TunnelConnector>("POST", "/api/tunnel/stop"),
   /** The site's name on the user's domain; "" removes it. */
