@@ -1,10 +1,10 @@
 # Using Zero2Dev
 
-A step-by-step guide, up to date for 0.0.4. Zero2Dev is one program: start it, and the control panel opens in your browser at `http://127.0.0.1:7000`.
+A step-by-step guide, up to date for 0.0.7. Zero2Dev is one program: start it, and the control panel opens in your browser at `http://127.0.0.1:7000`.
 
-> The screenshots were taken on a Linux test machine, so paths look like `/tmp/...`. On Windows you will see paths such as `C:\work\my-app`. Everything else is identical.
+> The screenshots are made with demo data, so your folders, versions and names will differ.
 
-Contents: [1. Start](#1-start-zero2dev) · [2. Install Caddy](#2-install-a-runtime-caddy-node-go) · [3. Run an app](#3-run-an-app-as-a-service) · [4. Give it a local domain](#4-give-it-a-local-domain-sites) · [Databases and editors](#databases-code-editors-and-database-tools) · [Projects](#projects-start-and-stop-a-whole-stack) · [Start order and crashes](#start-order-and-restart-on-crash) · [Command line](#command-line-use-the-runtimes-in-your-own-terminal) · [5. Logs](#5-watch-the-logs) · [6. Settings](#6-settings) · [7. Portable data](#7-your-data-moving-backing-up-resetting) · [8. Troubleshooting](#8-troubleshooting)
+Contents: [1. Start](#1-start-zero2dev) · [2. Install Caddy](#2-install-a-runtime-caddy-node-go) · [3. Run an app](#3-run-an-app-as-a-service) · [4. Give it a local domain](#4-give-it-a-local-domain-sites) · [A public address](#share-a-site-for-a-few-hours) · [Databases and editors](#databases-code-editors-and-database-tools) · [Projects](#projects-start-and-stop-a-whole-stack) · [Start order and crashes](#start-order-and-restart-on-crash) · [Command line](#command-line-use-the-runtimes-in-your-own-terminal) · [5. Logs](#5-watch-the-logs) · [6. Settings](#6-settings) · [7. Portable data](#7-your-data-moving-backing-up-resetting) · [8. Troubleshooting](#8-troubleshooting)
 
 ---
 
@@ -284,6 +284,43 @@ To show a site to a client, or to receive a webhook, without deploying anything:
 4. Send the address. **Stop sharing** ends it at once; it also ends when the hours are up, when you stop the site or delete it, and when Zero2Dev quits.
 
 **Read this first.** Anyone who has the address can open the site, and everything it serves or passes on: pages, files, an admin area, an API behind it. Share only what you are happy to show. The address is a quick tunnel from Cloudflare: free and without an account, but with no promise of uptime, and the address changes every time. For an HTTPS site the tunnel uses the site's own certificate name and does not check the local certificate (it is made by Caddy for this PC, so Cloudflare cannot know it). Cloudflare's own terms apply to the tunnel. Zero2Dev keeps the tunnel program's output in `data\logs\cloudflared.log`.
+
+### An address on your own domain
+
+A temporary address cannot have a name you choose. For a fixed one such as `https://shop.yourdomain.com` you need a domain of your own that uses Cloudflare. Install **cloudflared** as above, then open **Sites**, **Address settings**, **Your domain (Cloudflare)** and choose one of two ways.
+
+**Automatic: Zero2Dev does the Cloudflare side.**
+
+1. At <https://dash.cloudflare.com/profile/api-tokens> make a token with **Account > Cloudflare Tunnel > Edit**, **Zone > DNS > Edit** and **Zone > Zone > Read**. Under Zone Resources choose only the domain you want to use.
+2. Paste it under **Automatic** and press **Save API token**. This only reads from Cloudflare; nothing is changed yet.
+3. Press **Share** on the row of a started site, choose **My domain**, type a **Subdomain**, pick the **Domain** and press **Save**. Zero2Dev makes the tunnel, the route and the DNS record, and starts the connection.
+
+Zero2Dev changes and deletes only the DNS records that point at its own tunnel: a name that already leads somewhere else is refused. **Remove this address** removes the record of that site. **Remove API token** removes everything Zero2Dev made, the tunnel included. If Cloudflare cannot be reached, **Forget it anyway** only forgets the token on this PC, and you delete the `zero2dev-...` tunnel and its records in Cloudflare yourself.
+
+**Tunnel token: you set the names up in Cloudflare.**
+
+1. In Cloudflare, make a tunnel just for Zero2Dev and copy its token (the whole command it shows works too).
+2. Choose **Tunnel token**, paste it, press **Save token**, then **Start**.
+3. Press **Share** on the row of a started site, choose **My domain**, type the address and press **Save**.
+4. In Cloudflare, add a public hostname to the tunnel with the values the dialog shows: the hostname, type **HTTP** and the service URL (`http://127.0.0.1:8080` unless you changed the port).
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b1e919216029d98d16a397fa410459794f17816d58064165c6ca2842895fdaa9 -->
+
+Close any other program that runs the same token, for example a `cloudflared tunnel run --token ...` window: Cloudflare would give it part of your visitors.
+
+**Moving to an API token.** Saving the API token leaves existing DNS records in place. Before saving a site's address again in Zero2Dev, remove the CNAME for that hostname in Cloudflare DNS if it points to the manually configured tunnel, or choose a different hostname. Removing the CNAME interrupts the old address until the new setup is complete. Press **Save** in Zero2Dev to create the DNS record for the automatic tunnel.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+**Good to know.**
+
+- **Start with Zero2Dev** brings the connection up whenever Zero2Dev starts.
+- The address works while the site is started, the site server and your app run, and the connection says **Connected**.
+- Anyone who knows the address can open the site, with everything it serves or passes on.
+- Cloudflare's free certificate covers one level: `shop.yourdomain.com`, not `api.shop.yourdomain.com`.
+- The tokens are kept in `data\cloudflared` as plain text, like other secrets in the data folder. Do not give that folder to anyone.
 
 ### Domains like shop.test: the hosts file
 
@@ -736,7 +773,7 @@ The Settings page is split into sections, listed on the left (tabs on a narrow w
 The button at the right end of the top bar opens **Theme** and **Accent colour**, from any page. Changes apply at once and are saved straight away; there is nothing to Save, and **Undo** is next to the confirmation.
 
 - **Theme**: **System** (follows Windows, and switches when Windows does), **Light** or **Dark**.
-- **Accent colour**: Blue (the default), Geek blue, Purple, Magenta, Volcano, Orange, Green or Cyan, or any colour of your own (the colour picker or a `#rrggbb` code). Buttons, links, the selected menu item, switches and progress bars all take the new colour, in light and dark.
+- **Accent colour**: Blue (the default), Geek blue, Purple, Magenta, Volcano, Orange, Green or Cyan, or any colour of your own (the colour picker or a `#rrggbb` code). Buttons, links, the selected menu item, switches and progress bars all take the new colour, in light and dark. So do the logo, the browser tab icon and the Zero2Dev icon next to the clock and on the taskbar; the icon of the `zero2dev.exe` file itself keeps its blue.
 - Very light or bright colours stay readable: Zero2Dev uses a deeper shade or dark text where white text would be hard to read.
 - The choice is kept by Zero2Dev itself, so another browser shows the same theme.
 
@@ -761,6 +798,7 @@ data\
   shims\         node.cmd, npm.cmd, php.cmd ... and activate.cmd/.ps1/.sh, generated (see Command line)
   mariadb\ mysql\ postgres\ redis\   database files, one folder per service (svc_...)
   code\ codium\  VS Code / VSCodium settings and extensions
+  cloudflared\   your tunnel or API token, if you saved one, and what Zero2Dev made with it
   notepadpp\     Notepad++ settings
   heidisql\ dbeaver\   database tool settings and workspace
 ```
@@ -787,6 +825,8 @@ Keep `data\token` private: anyone who has it can start programs on your computer
 | *Port already in use* | Another program uses that port; the message names it when Windows tells (`held by nginx, process 1234`). Close that program, or pick a different port in the service or in **Sites, Address settings**. Picking **Without a port number** there explains IIS and other usual holders of 80 and 443 |
 | **Share** says *Install cloudflared* or *The site server is not running* | Install **cloudflared** on the Runtimes page (Tools), and start the **Caddy** (or nginx) service on the Services page. A stopped site cannot be shared |
 | A shared address does not open or says *Bad gateway* | The site server or your app stopped, or the tunnel is still coming up (give it a few seconds). Press **Stop sharing** and **Share** again for a new address |
+| **My domain** says the name *already has a DNS record in Cloudflare* | Remove that record in Cloudflare, or pick another name. Zero2Dev does not overwrite it |
+| An address on your own domain does not open | Check that the site is started, Caddy (or nginx) runs and **Your domain** says **Connected**. With a tunnel token, check the public hostname and its service URL in Cloudflare. `data\logs\cloudflared.log` has the connection's output |
 | `shop.test` (a domain that does not end in `.localhost`) will not open | It needs a line in the Windows hosts file: **Sites, Address settings, Turn on**. The Sites page marks such sites. Firefox with DNS over HTTPS at maximum protection skips the hosts file |
 | `demo.localhost:8080` will not open | Check that the **Caddy** service is *running* (Services page) and read its log |
 | HTTPS shows a certificate warning | Expected while *Let Caddy trust its local certificate authority* is off. Trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn the setting on |

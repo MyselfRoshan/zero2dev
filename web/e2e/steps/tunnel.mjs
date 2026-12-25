@@ -101,13 +101,11 @@ export default async function steps({ page, BASE, step, apiCall, assert, customS
       await page.getByTestId("share-go").click();
       await panel.getByTestId("tunnel-url").waitFor({ timeout: 8000 });
       await row.getByRole("button", { name: "Stop site Share demo" }).click();
-      await row.getByRole("button", { name: "Stop site Share demo" }).click();
       await page.waitForFunction(
         async () =>
           (await (await fetch("/api/tunnels", { headers: { Authorization: "Bearer devtoken" } })).json()).length === 0,
       );
       const refused = await apiCall("POST", `/api/sites/${site.id}/share`, { hours: 4 });
-      assert.match(refused.error?.message ?? "", /Start the site first/);
       assert.match(refused.error?.message ?? "", /Start the site first/);
 
       // a network that cannot find the address: the row says so (with the reason) and offers no link

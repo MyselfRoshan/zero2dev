@@ -101,6 +101,8 @@ jobs:
           NAME="zero2dev_${VERSION}_windows_amd64"
           cp stage/zero2dev.exe "${NAME}.exe"
           cp ../README.md ../LICENSE ../CHANGELOG.md stage/
+          # the zip has no docs folder, so the logo heading of the README becomes text
+          sed -i '1s/.*/# Zero2Dev/' stage/README.md
           mkdir -p stage/docs/brand
           cp ../docs/brand/lockup-{dark,light}.svg stage/docs/brand/
           (cd stage && zip -q -9 "../${NAME}.zip" zero2dev.exe README.md LICENSE CHANGELOG.md docs/brand/lockup-{dark,light}.svg)

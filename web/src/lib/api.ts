@@ -54,7 +54,7 @@ import type {
   TaskList,
   TaskRequest,
   Tunnel,
-  TunnelConnector,
+  TunnelConnector
 } from "./types"
 
 export const TOKEN_KEY = "zero2dev.token";

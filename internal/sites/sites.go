@@ -114,7 +114,6 @@ func (m *Manager) Update(id string, in model.SiteInput) (model.SiteView, error) 
 		}
 		s.ID = id
 		s.PublicHostname = d.Sites[idx].PublicHostname // not part of the input
-		s.PublicHostname = d.Sites[idx].PublicHostname // not part of the input
 		d.Sites[idx] = s
 		site = s
 		return nil
@@ -439,7 +438,6 @@ func unsafeForCaddy(p string) bool {
 
 // CheckDomain checks a (lower case) site domain: a valid host name with any ending, that no other site than
 // selfID uses and that is no site's public address (that of selfID included). Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
-// selfID uses and that is no site's public address (that of selfID included). Settings.DomainSuffix is only the ending the forms suggest; the dashboard warns about endings
 // that need the hosts file or that hide a real website. Browsers treat decimal and hexadecimal last labels
 // as IPv4, so those endings are refused.
 func CheckDomain(domain, selfID string, d store.Data) error {
@@ -452,9 +450,6 @@ func CheckDomain(domain, selfID string, d store.Data) error {
 	for _, o := range d.Sites {
 		if o.Domain == domain && o.ID != selfID {
 			return apperr.Conflict("domain %s is already used by site %q", domain, o.Name)
-		}
-		if o.PublicHostname == domain {
-			return apperr.Conflict("domain %s is already the public address of site %q", domain, o.Name)
 		}
 		if o.PublicHostname == domain {
 			return apperr.Conflict("domain %s is already the public address of site %q", domain, o.Name)

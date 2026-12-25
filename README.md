@@ -1,8 +1,9 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg"><img src="docs/brand/lockup-light.svg" alt="Zero2Dev" height="56"></picture>
 
 Version 0.0.7. A portable local development control panel: one program that opens in your browser at `http://127.0.0.1:7000`.
-Register or install runtimes (Node, Go, Caddy, nginx, PHP and Java), define services (a command, arguments, a folder and a port),
-start and stop them with live logs, and map local domains such as `myapp.localhost` to a folder or a service.
+Register or install runtimes (Node, Go, Python, Rust, PHP and Java, the web servers Caddy and nginx, databases, editors and tools),
+define services (a command, arguments, a folder and a port), start and stop them with live logs, and map local domains such as
+`myapp.localhost` to a folder or a service.
 
 No Electron. No Docker. One Go binary with the Svelte UI embedded.
 
@@ -23,6 +24,7 @@ data\
   state.json         services, runtimes, sites, projects, settings
   config\            Caddyfile and nginx.conf, generated, do not edit
   caddy\             Caddy's own data and config (kept out of %AppData%)
+  cloudflared\       tunnel and API tokens, if you saved any (plain text: keep the folder private)
   nginx\             nginx's logs, temp files and local certificates
   mariadb\ mysql\ postgres\ redis\   database files, one folder per service
   code\ codium\ notepadpp\ heidisql\ dbeaver\   settings and workspaces of installed tools
@@ -84,6 +86,8 @@ The release workflow builds the UI in CI too, so nothing generated has to be com
 
 ## Screenshots of every page
 
+The pictures in [docs/USAGE.md](docs/USAGE.md) come from `web/e2e/guide-screenshots.mjs`, which walks through the guide against the mock daemon; run it after a change that shows there.
+
 `web/e2e/screenshots.mjs` takes a full-height screenshot of every page of the dashboard against the mock daemon, with a small demo project loaded. It shoots light and dark, desktop and phone width, and writes them to `docs/screenshots/pages/`. That folder is in `.gitignore`: the images are made locally and never committed. The script also writes `manifest.json`, which says what each image shows, and a `README.md` that lists every image. Feed the images to a design tool, or compare them before and after a UI change.
 
 ```sh
@@ -114,30 +118,32 @@ Playwright is not a project dependency, the same as for the smoke test. Install 
 
 Merging into `release` without a version bump publishes nothing: the run says the version is already released and stops. To try the build without releasing, start **release** by hand in the Actions tab (a dry run that keeps the files as a workflow artifact).
 
-## What 0.0.4 does
+## What it does
 
-| Area              | Included                                                                                                                                                                                                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Services          | Create, edit, delete; start, stop, restart; port-conflict checks; health probes; live and stored logs; **Start all** and **Stop all**; an **Open terminal** button that uses the service's runtime versions                                                                                        |
-| Projects          | Group services and sites that belong together (an API, its database, its address). **Start** starts the project's sites, makes sure the site server runs and starts the services; **Stop** stops them                                                                                              |
-| Start order       | A service can start after others, and an app can name its database. Start waits for them; Stop all and a project's Stop go the other way round. A dependency loop is refused with a message                                                                                                        |
-| Crash handling    | Optionally restart a service that exits by itself, after 1 s, 2 s, 4 s ... (at most 60 s), up to a limit you set. A tray balloon and a dashboard notice tell you when it crashed or gave up                                                                                                        |
-| Environment       | A `.env` file for any service type (relative to its folder); database variables (`DATABASE_URL`, `DB_HOST`, `DB_PORT` ...) for an app that names its database; the runtime's `JAVA_HOME` or `GOROOT`                                                                                               |
-| Service settings  | Each type shows only the fields it uses and its settings, each with its default and what it does (no program docs needed), plus the exact command line; PHP extensions, a php.ini per service and one-click Xdebug                                                                                 |
-| Process safety    | Children die with the daemon (Windows Job Object, process groups elsewhere); no shell strings are ever run                                                                                                                                                                                         |
-| Runtimes          | Detect what is on your PATH, register a program by path, install Node 26 LTS (and other versions), Go, Caddy, nginx, PHP and Java (many versions side by side, a default per runtime, a version per service, and a button to check for new versions), or import an archive you downloaded yourself |
-| Command line      | `data\shims\` has `node`, `npm`, `php`, `java`, `go` ... shims for the default runtimes and `activate.cmd` / `activate.ps1` / `activate.sh` for one terminal. The Environment page puts chosen folders and variables on your Windows user PATH, item by item (opt-in, reversible)                                                            |
-| Databases         | MariaDB, MySQL, PostgreSQL and Redis as services: data kept in the Zero2Dev folder, created on first start, local only, stopped cleanly; connection details on the service page                                                                                                                    |
-| Editors and tools | VS Code, VSCodium and Notepad++, HeidiSQL and DBeaver: **Open in** a project folder or a database with one click                                                                                                                                                                                   |
-| Sites             | `*.localhost`, or any other ending through the Windows hosts file, for a folder or a service; served by Caddy or nginx, with or without a port number; optional HTTPS; **Share** gives a site a public address for a few hours; **Start** and **Stop** per site, **Start all** and **Stop all** with one restart |
-| Security          | Loopback only, bearer token, Host and Origin checks, single-use event tickets, Caddy admin API turned off                                                                                                                                                                                          |
+| Area              | Included |
+| ----------------- | -------- |
+| Services          | Create, edit, delete; start, stop, restart; port-conflict checks; health probes; live and stored logs; **Start all** and **Stop all**; **Open terminal** with the service's runtime versions; one-off tasks (`npm install`, `composer install`, migrations); CPU and memory per service |
+| Projects          | Group services and sites that belong together and **Start** or **Stop** them as one; create a new project from a framework, share it as `zero2dev.json`, and keep snapshots of its settings and databases |
+| Start order       | A service can start after others, and an app can name its database. A dependency loop is refused with a message |
+| Crash handling    | Optionally restart a service that exits by itself, with growing delays, up to a limit you set. A tray balloon and a dashboard notice tell you |
+| Environment       | A `.env` file for any service type; database variables (`DATABASE_URL`, `DB_HOST`, `DB_PORT` ...); the runtime's `JAVA_HOME` or `GOROOT` |
+| Runtimes          | Detect what is on your PATH, register a program by path, install many versions side by side (a default per runtime, a version per service, a check for new versions), or import an archive you downloaded |
+| Databases         | MariaDB, MySQL, PostgreSQL and Redis as services: data kept in the Zero2Dev folder, local only; create, import, export and reset; Mailpit catches the e-mails your app sends |
+| Editors and tools | VS Code, VSCodium, Notepad++, HeidiSQL, DBeaver, Bruno and Hoppscotch; **Import from this PC** brings in the settings you already have |
+| Sites             | `*.localhost`, or any other ending through the Windows hosts file, for a folder or a service; Caddy or nginx, with or without a port number; optional HTTPS; **Share** gives a temporary public address, or a fixed one on your own domain through Cloudflare |
+| Dashboard         | Projects in their start order, what needs attention, `Ctrl+K` to search or run a command, guided tutorials, light and dark with your accent colour (the tray icon follows it) |
+| Command line      | `data\shims\` has shims for the default runtimes and `activate` scripts; the Environment page puts chosen folders and variables on your Windows user PATH (opt-in, reversible) |
+| Security          | Loopback only, bearer token, Host and Origin checks, single-use event tickets, Caddy admin API turned off |
 
+Not yet: database templates, auto-update, code signing.
 Not yet: database templates, auto-update, code signing.
 
 ## If a runtime will not install (Caddy, for example)
 
 1. Open **Runtimes**. The reason is under the row, with **Try again**, **Import file** and **Show installer log** (it is also the file `data\logs\installer.log`). The error names the step that failed.
+1. Open **Runtimes**. The reason is under the row, with **Try again**, **Import file** and **Show installer log** (it is also the file `data\logs\installer.log`). The error names the step that failed.
 2. On a company network, set a **Download proxy** in Settings (Go ignores the Windows system proxy).
+3. If downloads are blocked, get the archive with your browser (the reason links to the publisher's download page), then use **Import file**. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
 3. If downloads are blocked, get the archive with your browser (the reason links to the publisher's download page), then use **Import file**. Zero2Dev verifies it against a published checksum, or against a SHA-256 you paste in. If neither is available, you can confirm an unverified import.
 4. Antivirus can briefly lock a freshly extracted `caddy.exe`; Zero2Dev now retries for several seconds before giving up.
 
@@ -149,6 +155,7 @@ Not yet: database templates, auto-update, code signing.
 
 Browsers resolve `*.localhost` to your own machine, so no hosts-file edit or admin rights are needed.
 For HTTPS, Caddy makes its own local certificate authority. By default Zero2Dev does **not** add it to Windows (that is a system change).
+Either trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn on _Let Caddy trust its local certificate authority_ on the Sites page (**Address settings**, **Advanced**).
 Either trust `data\caddy\data\caddy\pki\authorities\local\root.crt` yourself, or turn on _Let Caddy trust its local certificate authority_ on the Sites page (**Address settings**, **Advanced**).
 
 ## How it fits together

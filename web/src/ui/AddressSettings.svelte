@@ -17,9 +17,6 @@
     /** Open at one part: the hosts file ("Add the line"), the user's own domain (Share, "My domain"), or the site
      *  server under Advanced ("use nginx instead"). */
     part?: "hosts" | "server" | "domain";
-    /** Open at one part: the hosts file ("Add the line"), the user's own domain (Share, "My domain"), or the site
-     *  server under Advanced ("use nginx instead"). */
-    part?: "hosts" | "server" | "domain";
   };
   let { onclose, part }: Props = $props();
 
@@ -289,14 +286,6 @@
       </details>
     </fieldset>
 
-    {#if app.connector}
-      <fieldset class="part" bind:this={domainPart} data-later data-testid="domain-card">
-        <legend>Your domain (Cloudflare)</legend>
-        <DomainConnector connector={app.connector} />
-      </fieldset>
-    {/if}
-
-    <details class="more part" open={part === "server"} bind:this={serverPart} data-testid="address-advanced">
     {#if app.connector}
       <fieldset class="part" bind:this={domainPart} data-later data-testid="domain-card">
         <legend>Your domain (Cloudflare)</legend>
